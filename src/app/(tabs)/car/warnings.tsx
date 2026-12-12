@@ -101,8 +101,7 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    height: 44,
+    alignSelf: 'stretch',
     fontSize: 17,
-    paddingVertical: 0,
   },
 });
