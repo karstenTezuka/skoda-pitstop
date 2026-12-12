@@ -15,8 +15,8 @@ How to build, run and work on Pitstop. To just install the app, see [INSTALL.md]
 | | |
 | --- | --- |
 | All | Node.js 22, git |
-| iOS | macOS, Xcode 26+, an iPhone on iOS 26+ (or the iOS Simulator), an Apple ID |
-| Android | Android Studio with the Android SDK and JDK 17, or a free Expo account for cloud builds; Android 8+ |
+| iOS | macOS, Xcode 26+, an iPhone (tested on iOS 26) or the iOS Simulator, an Apple ID |
+| Android | Android Studio with the Android SDK and JDK 17, or a free Expo account for cloud builds; a phone on Android 7.0+ |
 | Data | A My Volkswagen (India) account with a linked car, or development builds' demo data |
 
 ## 1. Get the code
@@ -106,12 +106,14 @@ Individually: `npm run lint`, `npm run typecheck`, `npm test` (one file: `npm te
 | --- | --- |
 | `src/app/` | Screens only (Expo Router): `(tabs)/car`, `trips`, `logbook`, `garage`, plus sign-in and modals |
 | `src/cloud/` | VW India client: sign-in, encryption, telemetry, trips, events, live feed |
+| `src/sources/` | Data sources: the VW cloud source and the demo (mock) source |
 | `src/hub/` | Stores and hooks that feed the screens |
+| `src/drive/` | Driving-now controller (live cluster and live feed while the engine runs) |
 | `src/domain/` | Pure TypeScript logic, unit-tested: vehicles, trips, fuel, costs, reminders, alerts, fences, money |
 | `src/db/` | SQLite schema, migrations and repositories |
 | `src/notify/` | Notifications and background sync |
 | `src/ui/` | Shared components: cards, lists, cluster, maps, icons, theme |
-| `src/model/` | Shared types and zod schemas |
+| `src/model/` | Shared types (`VehicleSample`, `Trip`, `FuelFill`, …) |
 | `src/config/` | Feature switches (`features.ts`) |
 | `modules/` | Local native modules (Swift and Kotlin) |
 | `plugins/` | Expo config plugins (Android keep rules) |

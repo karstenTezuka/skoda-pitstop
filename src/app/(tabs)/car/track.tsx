@@ -71,7 +71,7 @@ export default function TrackScreen() {
   if (!linked && !demoMode) {
     return (
       <Screen>
-        <EmptyState title="Live tracking unavailable" message="Live tracking needs your My Volkswagen account; demo data has no live feed." />
+        <EmptyState title="Live tracking unavailable" message="Sign in with your My Volkswagen account to follow your car live." />
       </Screen>
     );
   }

@@ -6,6 +6,7 @@ import { searchWarnings, WARNING_GUIDE, type WarningFilter, type WarningGuideEnt
 import { warningLamps } from '@/domain/warnings';
 import { useTelemetry } from '@/hub/hooks';
 import { Segmented } from '@/ui/form';
+import { Icon } from '@/ui/icon';
 import { Row, Section } from '@/ui/list';
 import { EmptyState, Screen } from '@/ui/screen';
 import { AppText } from '@/ui/text';
@@ -54,6 +55,7 @@ export default function WarningLightsScreen() {
   return (
     <Screen>
       <View style={[styles.search, { backgroundColor: theme.fillTertiary }]}>
+        <Icon name="magnifyingglass" size={16} weight="medium" tintColor={theme.secondaryLabel} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -89,12 +91,18 @@ export default function WarningLightsScreen() {
 
 const styles = StyleSheet.create({
   search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    height: 44,
     borderRadius: radius.control,
     borderCurve: 'continuous',
     paddingHorizontal: spacing.md,
   },
   searchInput: {
+    flex: 1,
+    height: 44,
     fontSize: 17,
-    paddingVertical: 10,
+    paddingVertical: 0,
   },
 });

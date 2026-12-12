@@ -43,7 +43,6 @@ example
 /android
 
 # VW cloud secrets and captures (ADR 0002)
-src/cloud/keys.local.ts
 fixtures/raw/
 
 # Personal agent notes

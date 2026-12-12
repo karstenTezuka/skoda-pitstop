@@ -18,10 +18,12 @@ no analytics. Scope and decisions: `docs/`.
 ## Layout
 
 - `src/app/` — Expo Router screens only
-- `src/model/` — shared types + zod schemas (VehicleSample, Trip, FuelFill, …)
-- `src/hub/`, `src/sources/` — vehicle data hub and data sources
+- `src/model/` — shared types (VehicleSample, Trip, FuelFill, …)
+- `src/cloud/` — VW India client (sign-in, crypto, telemetry, trips, events, SignalR live feed)
+- `src/sources/` (cloud + demo mock), `src/hub/` — data sources and the stores/hooks they feed
+- `src/drive/` — Driving-now controller
 - `src/domain/` — pure TS logic (trips, fuel, reminders, money); unit-tested
-- `src/db/` — expo-sqlite + Drizzle schema, migrations, repositories
+- `src/db/` — expo-sqlite schema, migrations, repository (no ORM, ADR 0003)
 - `modules/` — local Expo native modules (Swift for iOS, Kotlin for Android)
 - `targets/` — widget + Live Activity targets (`@bacons/apple-targets`)
 - `docs/adr/` (decisions)

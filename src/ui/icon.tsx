@@ -70,6 +70,7 @@ export const ICONS = {
   'lightbulb.slash': 'lightbulb',
   'location': 'near_me',
   'location.fill': 'near_me',
+  'magnifyingglass': 'search',
   'map.fill': 'map',
   'mappin': 'location_on',
   'mappin.and.ellipse': 'location_on',

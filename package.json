@@ -1,6 +1,16 @@
 {
   "name": "pitstop",
   "version": "1.0.0",
+  "description": "Unofficial open-source companion app for Volkswagen India connected cars (iOS and Android).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devtejot/pitstop.git"
+  },
+  "homepage": "https://github.com/devtejot/pitstop#readme",
+  "bugs": {
+    "url": "https://github.com/devtejot/pitstop/issues"
+  },
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.0.22",
@@ -63,7 +73,6 @@
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "private": true,
-  "license": "MIT",
   "jest": {
     "preset": "jest-expo",
     "testPathIgnorePatterns": [

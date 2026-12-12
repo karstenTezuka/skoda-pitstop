@@ -11,8 +11,9 @@ You need:
 
 - A **Volkswagen India car with Connect / Connect Plus**, linked to your **My Volkswagen (India)** account, and the
   phone number on that account (VW texts a sign-in code to it).
-- **iPhone:** iOS 26 or later, a Mac with Xcode 26 or later, a USB cable and an Apple ID (free is fine).
-- **Android:** Android 8 or later.
+- **iPhone:** a Mac with Xcode 26 or later, a USB cable and an Apple ID (free is fine). Pitstop is built and tested
+  on iOS 26.
+- **Android:** Android 7.0 or later.
 
 > Pitstop is **unofficial** and isn't made or supported by Volkswagen. It signs in to VW's service the same way the
 > official app does, using only your own account. That may be against VW's terms, and the app can stop working if VW
@@ -22,9 +23,10 @@ You need:
 
 ### Option A: install a ready-made APK
 
-If the [Releases](https://github.com/devtejot/pitstop/releases) page has an APK attached:
+If the [Releases](https://github.com/devtejot/pitstop/releases) page has an APK attached (if it doesn't yet, use
+Option B):
 
-1. On your phone, open the Releases page and download `pitstop-android.apk`.
+1. On your phone, open the Releases page and download the `.apk` file from the latest release.
 2. Open the downloaded file. If Android asks, allow your browser or Files app to **install unknown apps**.
 3. Tap **Install**, then **Open**.
 
@@ -103,14 +105,18 @@ data is kept. A paid Apple Developer account (US$99 a year) removes the limit.
 
 ## First run
 
+> Development builds open with **demo data** turned on. To use your own car, turn off *Garage › Demo data* first.
+> Release builds (APKs and `npm run ios:release`) have no demo data.
+
 1. **Sign in.** Enter the phone number on your My Volkswagen account, then the code VW texts you.
 2. **Wait for your car to load.** The first sync can take a minute.
 3. **Allow notifications** when asked. To check they work: *Garage › Alert notifications › Send a test
    notification*.
 4. **Check your car's details** in Garage: tank size, fuel price and last service. Insurance, PUC and warranty dates
    come from your VW account.
-5. **Optional:** add geofences and time alerts in *Garage › Geofences & time alerts*, and set your speeding limit in
-   *Garage › Alert notifications*.
+5. **Optional:** in *Garage › Geofences & time alerts*, add a geofence (alerts when the car leaves a place) or a time
+   fence (alerts when the car is driven during, say, the night). Set your speeding limit in *Garage › Alert
+   notifications*.
 
 See [FEATURES.md](FEATURES.md) for everything the app does.
 
@@ -121,7 +127,8 @@ See [FEATURES.md](FEATURES.md) for everything the app does.
 
 ## Removing
 
-Delete the app like any other. To wipe its data first: *Garage › Delete all car history*, then *Sign out*.
+Deleting the app removes all its data. To clear the car's data but keep the app, use *Garage › Delete all car
+history* (trips, events and car profile; the logbook stays), then *Sign out*.
 
 ## Troubleshooting
 

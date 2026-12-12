@@ -1,13 +1,13 @@
 # ADR 0006: No phone location, notifications as the only permission
 
-Date: 2026-10-25 · Status: Accepted · Supersedes the drive-detection parts of the original plan (§3, M7)
+Date: 2026-10-25 · Status: Accepted · Supersedes the drive-detection parts of the original plan
 
 ## Context
 
 The plan used the phone's location to detect drives (a geofence around the parked car wakes the app), so car alerts
-could arrive while Pitstop is closed. A first version used `expo-location` with background location. The owner
-decided the app must not use sensitive data such as the phone's location, "not even as fallback", and must not ask
-for permissions it doesn't need.
+could arrive while Pitstop is closed. A first version used `expo-location` with background location. We decided
+the app must not use sensitive data such as the phone's location, not even as a fallback, and must not ask for
+permissions it doesn't need.
 
 ## Decision
 

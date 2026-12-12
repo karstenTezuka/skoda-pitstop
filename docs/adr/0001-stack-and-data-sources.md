@@ -1,6 +1,6 @@
 # ADR 0001: Expo + TypeScript, phone sensors first
 
-Date: 2026-10-22 · Status: Accepted
+Date: 2026-10-22 · Status: Partly superseded by ADR 0002, 0003 and 0006
 
 ## Context
 
@@ -18,3 +18,14 @@ Budget is ₹0, the target is iPhone first and Android later, and the developer 
 
 - Free Apple account: weekly reinstall, and widgets depend on App Groups working on a Personal Team (V1).
 - No live engine data until an adapter is bought.
+
+## Update (2026-12)
+
+The stack decision still holds: Expo, TypeScript strict, Expo Router and Continuous Native Generation. The data-source
+plan doesn't:
+
+- VW India's cloud became the main source ([ADR 0002](0002-hybrid-vw-cloud-source.md)).
+- Phone sensors and the background trip recorder were removed ([ADR 0006](0006-no-phone-location.md)).
+- Screenshot import and OBD-II were never built.
+- Sources sit behind `src/sources/` (`cloud.ts`, plus `mock.ts` for demo data) and feed the hub.
+- The repository is now public under the MIT license.

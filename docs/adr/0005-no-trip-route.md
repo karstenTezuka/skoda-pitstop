@@ -11,8 +11,8 @@ The official My Volkswagen app shows the route driven for each trip. We wanted t
 - So the official app's route is **recorded live** from the stream, not fetched.
 
 Options to reproduce it:
-1. Phone GPS during drives — most accurate, but needs "Always" location and battery. Owner declined (the dongle already has the data; don't want phone location access).
-2. SignalR cloud `location` — no phone permission, but only captures points while the **app is open** during a drive, giving partial/absent routes otherwise. Owner declined the partial-route tradeoff.
+1. Phone GPS during drives: the most accurate option, but it needs "Always" location permission and battery. Rejected, because the dongle already has the data and the app shouldn't need phone location ([ADR 0006](0006-no-phone-location.md)).
+2. SignalR cloud `location`: needs no phone permission, but only captures points while the **app is open** during a drive, so most routes would be partial or missing. Rejected for trip history.
 
 ## Decision
 
@@ -21,4 +21,10 @@ No driven-route capture. Trip detail shows the start and end on the map, joined 
 ## Consequences
 
 - Trip maps show trip extent, not the exact path. Labelled honestly.
-- If this is revisited: add the SignalR feed (owner accepts app-open-only routes) or phone GPS (owner accepts location permission). Both are additive; nothing here blocks them.
+- If this is revisited, saving the SignalR trail per trip is the additive path; nothing here blocks it.
+
+## Update (2026-12)
+
+The SignalR `carStatus` feed now powers **Live location** (`src/app/(tabs)/car/track.tsx`). While the app is open
+during a drive, it follows the car and draws the current drive's trail. The trail is not saved to trip history, so
+this decision still holds for trips.
