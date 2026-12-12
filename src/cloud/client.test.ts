@@ -1,0 +1,187 @@
+import { desDecryptHex, desEncryptHex } from './des';
+import { CloudError } from './errors';
+import type { HttpRequest, HttpResponse } from './http';
+import { memorySessionStore, newDeviceId, emptySession } from './session';
+import { VwClient } from './client';
+
+// Test keys (not the real ones); the client only needs 8-char DES keys.
+const KEYS = { data: 'datakey1', request: 'reqkey12' };
+
+function enc(payload: object): string {
+  return desEncryptHex(JSON.stringify(payload), KEYS.request);
+}
+
+interface Route {
+  match: RegExp;
+  handler: (req: HttpRequest) => { status?: number; body: object };
+}
+
+/** A scripted transport: matches by URL, records calls, returns canned JSON. */
+function makeTransport(routes: Route[]) {
+  const calls: { url: string; body?: object; token?: string }[] = [];
+  const transport = async (req: HttpRequest): Promise<HttpResponse> => {
+    calls.push({ url: req.url, body: req.body ? JSON.parse(req.body) : undefined, token: req.token });
+    const route = routes.find((r) => r.match.test(req.url));
+    if (!route) throw new Error(`No route for ${req.url}`);
+    const { status = 200, body } = route.handler(req);
+    return { status, text: JSON.stringify(body), headers: { get: () => null } };
+  };
+  return { transport, calls };
+}
+
+const PROFILE_BODY = {
+  data: desEncryptHex(
+    JSON.stringify({ vehicle: [{ vinNo: 'VINX', model: 'Virtus', variant: 'Highline', color: 'Blue' }] }),
+    KEYS.request
+  ),
+};
+
+function loginRoutes(): Route[] {
+  return [
+    { match: /appInstallation/, handler: () => ({ body: { installationID: 101 } }) },
+    { match: /authenticationEncryption/, handler: () => ({ body: { data: enc({ accessToken: 'boot-tok' }) } }) },
+    { match: /registerUser/, handler: () => ({ body: { isSuccessful: true, loginId: 5, userId: 9 } }) },
+    { match: /verifyLoginOTPEncryption/, handler: () => ({ body: { data: enc({ isSuccessful: true, signStamp: 123 }) } }) },
+    { match: /getUserInfoEncryption/, handler: () => ({ body: PROFILE_BODY }) },
+  ];
+}
+
+function makeClient(routes: Route[], keys = KEYS) {
+  const { transport, calls } = makeTransport(routes);
+  const store = memorySessionStore(emptySession(newDeviceId()));
+  const client = new VwClient({ transport, store, keys, now: () => 1000, sleep: async () => {} });
+  return { client, calls, store };
+}
+
+describe('VwClient linking', () => {
+  it('registers, requests a code, then confirms and loads the profile', async () => {
+    const { client, calls } = makeClient(loginRoutes());
+
+    await client.requestCode('98765 43210');
+    // The mobile number is DES-encrypted in the register call, never sent in clear.
+    const register = calls.find((c) => /registerUser/.test(c.url))!;
+    const mobileHex = (register.body as { mobileNo: string }).mobileNo;
+    expect(desDecryptHex(mobileHex, KEYS.data)).toBe('9876543210');
+    expect(mobileHex).not.toContain('9876543210');
+
+    const profile = await client.confirmCode('123456');
+    expect(profile).toMatchObject({ model: 'Virtus', variant: 'Highline', vin: 'VINX' });
+    expect(client.isLinked).toBe(true);
+  });
+
+  it('rejects malformed numbers and codes without calling the network', async () => {
+    const { client, calls } = makeClient(loginRoutes());
+    await expect(client.requestCode('123')).rejects.toThrow(CloudError);
+    await expect(client.confirmCode('12')).rejects.toThrow(CloudError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('surfaces a backend rejection message on a bad code', async () => {
+    const routes = loginRoutes().map((r) =>
+      /verifyLoginOTPEncryption/.test(r.match.source)
+        ? { ...r, handler: () => ({ body: { data: enc({ isSuccessful: false, message: 'Invalid OTP' }) } }) }
+        : r
+    );
+    const { client } = makeClient(routes);
+    await client.requestCode('9876543210');
+    await expect(client.confirmCode('000000')).rejects.toThrow('Invalid OTP');
+  });
+
+  it('reports when keys are missing', async () => {
+    const { client } = makeClient(loginRoutes(), null as never);
+    await expect(client.requestCode('9876543210')).rejects.toMatchObject({ kind: 'not_configured' });
+  });
+});
+
+describe('VwClient telematics', () => {
+  const telematicsRoutes: Route[] = [
+    ...loginRoutes(),
+    { match: /CerenceToken/, handler: () => ({ body: { cerenceToken: 'cer-tok' } }) },
+    { match: /end-user\/token/, handler: () => ({ body: { accessToken: 'tele-tok' } }) },
+    { match: /\/car\?vin=/, handler: () => ({ body: { cars: [{ _id: 'car-1' }] } }) },
+    {
+      match: /\/car\/car-1$/,
+      handler: () => ({ body: { telemetry: { FuelLevel: { value: 55 }, Odometer: { value: 20000 }, engine: 'OFF' } } }),
+    },
+  ];
+
+  it('exchanges tokens once and reads telemetry', async () => {
+    const { client, calls } = makeClient(telematicsRoutes);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+
+    const t = await client.getTelemetry();
+    expect(t).toMatchObject({ fuelPct: 55, odometerKm: 20000, source: 'cloud' });
+
+    const second = await client.getTelemetry();
+    expect(second.fuelPct).toBe(55);
+    // Token exchange (CerenceToken / end-user token / resolve car) happens only once.
+    expect(calls.filter((c) => /CerenceToken/.test(c.url))).toHaveLength(1);
+    expect(calls.filter((c) => /\/car\?vin=/.test(c.url))).toHaveLength(1);
+  });
+
+  it('sets up telematics once when reads run in parallel, and records when the car was connected', async () => {
+    const routes = telematicsRoutes.map((r) =>
+      /end-user/.test(r.match.source)
+        ? { ...r, handler: () => ({ body: { accessToken: 'tele-tok', userInfo: { createDate: '2025-03-14T10:00:00Z' } } }) }
+        : r
+    );
+    const { client, calls } = makeClient(routes);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+
+    await Promise.all([client.getTelemetry(), client.getTelemetry(), client.getTelemetry()]);
+    expect(calls.filter((c) => /CerenceToken/.test(c.url))).toHaveLength(1);
+    expect(calls.filter((c) => /end-user\/token/.test(c.url))).toHaveLength(1);
+    expect(client.connectedSince).toBe(Date.parse('2025-03-14T10:00:00Z'));
+  });
+
+  it('never requests a trip window wider than the 30-day cap', async () => {
+    const spans: number[] = [];
+    const routes: Route[] = [
+      ...telematicsRoutes,
+      {
+        match: /\/trips\?/,
+        handler: (req) => {
+          const u = new URL(req.url);
+          spans.push(Number(u.searchParams.get('end_date')) - Number(u.searchParams.get('start_date')));
+          return { body: { trips: [] } };
+        },
+      },
+    ];
+    const { client } = makeClient(routes);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+
+    // 90 days of history: must split into several windows, each <= 2 592 000 s.
+    const now = 1_792_718_254_000;
+    await client.getTrips(now - 90 * 24 * 3600 * 1000, now);
+    expect(spans.length).toBeGreaterThan(1);
+    expect(Math.max(...spans)).toBeLessThanOrEqual(2_592_000);
+  });
+
+  it('refreshes the telematics token once on a 401', async () => {
+    let carHits = 0;
+    const routes = telematicsRoutes.map((r) =>
+      r.match.source === '\\/car\\/car-1$'
+        ? {
+            ...r,
+            handler: () => {
+              carHits++;
+              return carHits === 1
+                ? { status: 401, body: {} }
+                : { body: { telemetry: { FuelLevel: { value: 40 }, engine: 'OFF' } } };
+            },
+          }
+        : r
+    );
+    const { client, calls } = makeClient(routes);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+
+    const t = await client.getTelemetry();
+    expect(t.fuelPct).toBe(40);
+    // The token was re-minted: a second end-user/token call happened.
+    expect(calls.filter((c) => /end-user\/token/.test(c.url)).length).toBe(2);
+  });
+});

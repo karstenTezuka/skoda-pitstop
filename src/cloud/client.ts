@@ -1,0 +1,416 @@
+/**
+ * VW India Connect Plus client for the signed-in owner's own account. Ties together
+ * the tested http/mappers/session modules (docs/adr/0002).
+ *
+ * Rules (ADR 0002): no automatic OTP-login retries; retry a data read at most
+ * once after refreshing an expired token; surface rate limits to the caller.
+ */
+import type { CarEvent, Telemetry, Trip, VehicleProfile } from '@/model/types';
+
+import { BOOTSTRAP_TTL_MS, BRAND, CLIENT, HOSTS, MAX_TRIP_WINDOW_S, PROFILE_TTL_MS, type CloudKeys } from './config';
+import { desDecryptHex, desEncryptHex, isHex } from './des';
+import { CloudError } from './errors';
+import { requestEncrypted, requestJson, type HttpContext, type Json, type ResponseTap, type Transport } from './http';
+import { carIdFrom, mapEvents, mapLiveStatus, mapTelemetry, mapTrips, mapUserInfo, teleTokenFrom, type LiveStatus } from './mappers';
+import { emptySession, newDeviceId, type CloudSession, type SessionStore } from './session';
+
+export interface ClientDeps {
+  transport: Transport;
+  store: SessionStore;
+  keys: CloudKeys | null;
+  tap?: ResponseTap;
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Short pause before requesting the OTP; the preceding call is rate-limited. */
+const PRE_OTP_PAUSE_MS = 1500;
+
+export class VwClient {
+  private readonly http: HttpContext;
+  private readonly now: () => number;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private session: CloudSession | null = null;
+  /** The in-flight telematics setup, shared so parallel reads don't each mint tokens. */
+  private telematicsSetup: Promise<{ carId: string; teleToken: string }> | null = null;
+
+  constructor(private readonly deps: ClientDeps) {
+    this.http = { transport: deps.transport, tap: deps.tap };
+    this.now = deps.now ?? Date.now;
+    this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  get configured(): boolean {
+    return this.deps.keys != null;
+  }
+
+  private keys(): CloudKeys {
+    if (!this.deps.keys) throw new CloudError('not_configured', 'Cloud keys not loaded');
+    return this.deps.keys;
+  }
+
+  /** The two encryption channels, as named by the request helper. */
+  private channels() {
+    const k = this.keys();
+    return {
+      gen: { request: k.request, response: k.request, fallback: k.data },
+      dataKey: k.data,
+    };
+  }
+
+  async getSession(): Promise<CloudSession> {
+    if (!this.session) {
+      const loaded = await this.deps.store.load();
+      this.session = loaded ?? emptySession(newDeviceId());
+      if (!loaded) await this.deps.store.save(this.session);
+    }
+    return this.session;
+  }
+
+  private async persist(): Promise<void> {
+    if (this.session) await this.deps.store.save(this.session);
+  }
+
+  get isLinked(): boolean {
+    return !!this.session?.verified && !!this.session.vin;
+  }
+
+  /**
+   * Step 1 of linking: register this install and ask the backend to text a
+   * 6-digit code to the owner's own number. Not retried automatically.
+   */
+  async requestCode(mobile: string): Promise<void> {
+    const digits = mobile.replace(/\D/g, '');
+    if (digits.length !== 10) throw new CloudError('rejected', 'Enter a 10-digit mobile number');
+    const session = await this.getSession();
+    const { gen, dataKey } = this.channels();
+    session.mobile = digits;
+
+    const install = await requestJson(this.http, 'appInstallation', {
+      method: 'POST',
+      url: HOSTS.auth + 'Installation/1.0/appInstallation',
+      body: JSON.stringify({
+        appDisplayVersion: CLIENT.appDisplayVersion,
+        appVersionWhileInstall: CLIENT.appVersionWhileInstall,
+        brand: BRAND,
+        deviceID: session.deviceId,
+        deviceName: CLIENT.deviceName,
+        deviceOS: CLIENT.deviceOS,
+        deviceOsVersion: CLIENT.deviceOsVersion,
+        deviceType: 'Mobile',
+        pushNotificationID: '',
+      }),
+    });
+    const installationId = numField(install.installationID);
+    if (!installationId) throw new CloudError('unexpected', 'Could not register this device');
+    session.installationId = installationId;
+
+    const auth = await requestEncrypted(
+      this.http,
+      'authenticate',
+      HOSTS.auth + 'Authentication/1.0/authenticationEncryption',
+      { installationID: installationId, brand: BRAND, signStamp: 0 },
+      gen
+    );
+    const token = strField(auth.accessToken);
+    if (!token) throw new CloudError('unexpected', 'Could not start a session (try again)');
+    session.token = token;
+    session.tokenTs = this.now();
+
+    await this.sleep(PRE_OTP_PAUSE_MS);
+
+    const reg = await requestJson(this.http, 'registerUser', {
+      method: 'POST',
+      url: HOSTS.registration + 'Registration/1.0/registerUser',
+      token,
+      body: JSON.stringify({
+        brand: BRAND,
+        emailID: desEncryptHex('', dataKey),
+        installationID: installationId,
+        mobileNo: desEncryptHex(digits, dataKey),
+        sixDigitOTP: true,
+        type: 'Mobile',
+      }),
+    });
+    if (reg.isSuccessful !== true) {
+      throw new CloudError('rejected', strField(reg.message) ?? 'Could not send the code');
+    }
+    session.loginId = numField(reg.loginId);
+    session.userId = numField(reg.userId);
+    await this.persist();
+  }
+
+  /** Re-send the code to the same number (same call as the first request). */
+  async resendCode(): Promise<void> {
+    const session = await this.getSession();
+    if (!session.installationId || !session.token) throw new CloudError('signed_out', 'Start the link again');
+    const { dataKey } = this.channels();
+    await requestJson(this.http, 'resendCode', {
+      method: 'POST',
+      url: HOSTS.registration + 'Registration/1.0/registerUser',
+      token: session.token,
+      body: JSON.stringify({
+        brand: BRAND,
+        emailID: desEncryptHex('', dataKey),
+        installationID: session.installationId,
+        mobileNo: desEncryptHex(session.mobile, dataKey),
+        sixDigitOTP: true,
+        type: 'Mobile',
+      }),
+    });
+  }
+
+  /**
+   * Step 2 of linking: confirm the 6-digit code, then load the vehicle profile.
+   * On success the account is linked and tokens are cached.
+   */
+  async confirmCode(code: string): Promise<VehicleProfile> {
+    const digits = code.replace(/\D/g, '');
+    if (digits.length !== 6) throw new CloudError('rejected', 'Enter the 6-digit code');
+    const session = await this.getSession();
+    if (!session.installationId || !session.loginId || !session.userId || !session.token) {
+      throw new CloudError('signed_out', 'Start the link again');
+    }
+    const { gen, dataKey } = this.channels();
+
+    const verify = await requestEncrypted(
+      this.http,
+      'confirmCode',
+      HOSTS.registration + 'UserLogin/1.0/verifyLoginOTPEncryption',
+      {
+        otp: digits,
+        installationID: session.installationId,
+        type: 'Mobile',
+        brand: BRAND,
+        type_Detail: desEncryptHex(session.mobile, dataKey),
+        loginID: session.loginId,
+        sixDigitOTP: true,
+        userID: session.userId,
+        signStamp: this.now(),
+      },
+      gen,
+      session.token
+    );
+    if (verify.isSuccessful !== true) {
+      throw new CloudError('rejected', strField(verify.message) ?? 'That code was not accepted');
+    }
+    session.verified = true;
+    session.signStamp = numField(verify.signStamp) ?? session.signStamp;
+    await this.persist();
+
+    return this.loadProfile(true);
+  }
+
+  /** Fresh bootstrap token when the cached one is near expiry. */
+  private async ensureToken(): Promise<string> {
+    const session = await this.getSession();
+    if (!session.installationId) throw new CloudError('signed_out', 'Not linked');
+    const fresh = session.token && session.tokenTs && this.now() - session.tokenTs < BOOTSTRAP_TTL_MS;
+    if (fresh && session.token) return session.token;
+
+    const auth = await requestEncrypted(
+      this.http,
+      'authenticate',
+      HOSTS.auth + 'Authentication/1.0/authenticationEncryption',
+      { installationID: session.installationId, brand: BRAND, signStamp: 0 },
+      this.channels().gen
+    );
+    const token = strField(auth.accessToken);
+    if (!token) throw new CloudError('auth', 'Could not refresh the session');
+    session.token = token;
+    session.tokenTs = this.now();
+    await this.persist();
+    return token;
+  }
+
+  /** Owner + vehicle profile. Cached for a day unless `force`. */
+  async loadProfile(force = false): Promise<VehicleProfile> {
+    const session = await this.getSession();
+    if (!force && session.profileJson && session.profileTs && this.now() - session.profileTs < PROFILE_TTL_MS) {
+      return JSON.parse(session.profileJson) as VehicleProfile;
+    }
+    const token = await this.ensureToken();
+    const { gen, dataKey } = this.channels();
+
+    const body = await requestEncrypted(
+      this.http,
+      'userInfo',
+      HOSTS.personalAssist + 'UserMaster/1.0/getUserInfoEncryption',
+      { installationID: session.installationId, brand: BRAND, userID: session.userId, signStamp: session.signStamp ?? 0 },
+      gen,
+      token
+    );
+    const info = mapUserInfo(body);
+    session.vin = info.vin;
+    if (info.telematicsMobileRaw) {
+      const decoded = isHex(info.telematicsMobileRaw)
+        ? safeDecode(info.telematicsMobileRaw, dataKey)
+        : info.telematicsMobileRaw;
+      session.telePhone = decoded || '+91' + session.mobile;
+    } else {
+      session.telePhone = '+91' + session.mobile;
+    }
+    info.profile.connectedSince = session.connectedSince;
+    session.profileJson = JSON.stringify(info.profile);
+    session.profileTs = this.now();
+    await this.persist();
+    return info.profile;
+  }
+
+  /** Ensures the telematics-service token and the car id are present. */
+  private ensureTelematics(): Promise<{ carId: string; teleToken: string }> {
+    this.telematicsSetup ??= this.setupTelematics().finally(() => {
+      this.telematicsSetup = null;
+    });
+    return this.telematicsSetup;
+  }
+
+  private async setupTelematics(): Promise<{ carId: string; teleToken: string }> {
+    const session = await this.getSession();
+    if (!session.vin) throw new CloudError('signed_out', 'Profile not loaded yet');
+
+    if (!session.cerenceToken) {
+      const ct = await requestJson(this.http, 'serviceToken', {
+        method: 'POST',
+        url: HOSTS.auth + 'CerenceToken/1.0/CerenceToken',
+        body: JSON.stringify({ userID: session.userId, brand: BRAND }),
+      });
+      session.cerenceToken = strField(ct.cerenceToken) ?? strField(ct.CerenceToken);
+      if (!session.cerenceToken) throw new CloudError('unexpected', 'No telematics service token');
+    }
+
+    if (!session.teleToken) {
+      const phone = session.telePhone || '+91' + session.mobile;
+      const tt = await requestJson(this.http, 'telematicsToken', {
+        method: 'POST',
+        url: HOSTS.telematics + '/api/identity/v1/users/end-user/token',
+        token: session.cerenceToken,
+        body: JSON.stringify({ phone, vins: [session.vin] }),
+      });
+      const { token, createdAt } = teleTokenFrom(tt);
+      if (createdAt != null) session.connectedSince = createdAt;
+      if (!token) {
+        session.cerenceToken = null; // stale: re-fetch next time
+        throw new CloudError('auth', 'Could not get telematics access');
+      }
+      session.teleToken = token;
+    }
+
+    if (!session.carId) {
+      const rc = await requestJson(this.http, 'resolveCar', {
+        method: 'GET',
+        url: `${HOSTS.telematics}/api/v1/car?vin=${encodeURIComponent(session.vin)}`,
+        token: session.teleToken,
+      });
+      session.carId = carIdFrom(rc);
+      if (!session.carId) throw new CloudError('unexpected', 'Could not find the car');
+    }
+    await this.persist();
+    return { carId: session.carId, teleToken: session.teleToken };
+  }
+
+  /**
+   * Runs a telematics GET, refreshing the token once on an auth failure
+   * (the token expires silently; a single retry is enough).
+   */
+  private async telematicsGet(label: string, path: (carId: string) => string): Promise<Json> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { carId, teleToken } = await this.ensureTelematics();
+      try {
+        return await requestJson(this.http, label, {
+          method: 'GET',
+          url: HOSTS.telematics + path(carId),
+          token: teleToken,
+        });
+      } catch (e) {
+        if (e instanceof CloudError && e.kind === 'auth' && attempt === 0) {
+          const session = await this.getSession();
+          session.teleToken = null;
+          await this.persist();
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new CloudError('auth', 'Telematics access kept failing');
+  }
+
+  /** When the car was first connected, once the telematics service has said (null before that). */
+  get connectedSince(): number | null {
+    return this.session?.connectedSince ?? null;
+  }
+
+  async getTelemetry(): Promise<Telemetry> {
+    const body = await this.telematicsGet('telemetry', (id) => `/api/v1/car/${id}`);
+    return mapTelemetry(body, this.now());
+  }
+
+  /** The current reading plus a position when the service includes one (used as the live map's fallback). */
+  async getLiveStatus(): Promise<LiveStatus> {
+    const body = await this.telematicsGet('telemetry', (id) => `/api/v1/car/${id}`);
+    return mapLiveStatus(body, this.now());
+  }
+
+  async getEvents(): Promise<CarEvent[]> {
+    const body = await this.telematicsGet('events', (id) => `/api/v1/car/${id}/events?limit=50`);
+    return mapEvents(body);
+  }
+
+  /**
+   * Trips over [fromMs, toMs], split into windows the backend accepts. The server
+   * rejects a span greater than MAX_TRIP_WINDOW_S *seconds* (error 2005), so the
+   * window is computed in whole seconds and kept strictly under the cap.
+   */
+  async getTrips(fromMs: number, toMs: number): Promise<Trip[]> {
+    const byId = new Map<string, Trip>();
+    // One second under the cap, to stay clear of an inclusive-bound rejection.
+    const windowS = MAX_TRIP_WINDOW_S - 1;
+    const fromS = Math.floor(fromMs / 1000);
+    const toS = Math.ceil(toMs / 1000);
+    for (let a = fromS; a < toS; a += windowS) {
+      const b = Math.min(a + windowS, toS);
+      const body = await this.telematicsGet('trips', (id) => `/api/v1/car/${id}/trips?limit=200&start_date=${a}&end_date=${b}`);
+      for (const trip of mapTrips(body)) byId.set(trip.id, trip);
+    }
+    return [...byId.values()].sort((x, y) => x.startTs - y.startTs);
+  }
+
+  /**
+   * Where and how to connect to the live hub (SignalR over WebSocket). The token
+   * getter is called on every (re)connect; `onRejected` drops a token the hub
+   * refused, so the next attempt mints a fresh one.
+   */
+  async liveHub(): Promise<{ url: string; token: () => Promise<string>; onRejected: () => Promise<void> }> {
+    const { carId } = await this.ensureTelematics();
+    return {
+      url: `${HOSTS.telematics}/api/v1/car/${encodeURIComponent(carId)}`,
+      token: async () => (await this.ensureTelematics()).teleToken,
+      onRejected: async () => {
+        const session = await this.getSession();
+        session.teleToken = null;
+        await this.persist();
+      },
+    };
+  }
+
+  async signOut(): Promise<void> {
+    await this.deps.store.clear();
+    this.session = null;
+  }
+}
+
+function safeDecode(hex: string, key: string): string {
+  try {
+    return desDecryptHex(hex, key);
+  } catch {
+    return '';
+  }
+}
+
+function numField(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null;
+}
+
+function strField(v: unknown): string | null {
+  return typeof v === 'string' && v.trim() !== '' ? v : null;
+}

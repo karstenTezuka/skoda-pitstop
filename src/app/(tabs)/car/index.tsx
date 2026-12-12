@@ -1,0 +1,360 @@
+import { router } from 'expo-router';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useShallow } from 'zustand/react/shallow';
+
+import { batteryStatus } from '@/domain/battery';
+import { formatAge, formatKm, formatSince } from '@/domain/format';
+import { describeDue } from '@/domain/reminders';
+import { startOfDay, startOfWeek, summarizeTrips, tripsBetween, weekDailyDistance } from '@/domain/trips';
+import { useCar } from '@/hub/car-store';
+import { noteFor } from '@/domain/parking';
+import { useFuel, useNow, useParkingHistory, useReminders, useUnloggedRefuels } from '@/hub/hooks';
+import { useLog } from '@/hub/log-store';
+import { useSettings } from '@/hub/settings-store';
+import { DEMO_TICK_MS } from '@/hub/use-demo-drive';
+import { useDrivingNow } from '@/hub/use-driving-now';
+import { Card } from '@/ui/card';
+import { CarHero } from '@/ui/car-hero';
+import { BarChart, RingGauge, Sparkline } from '@/ui/charts';
+import { DrivingNowCard } from '@/ui/drive-cluster';
+import { Metric } from '@/ui/metric';
+import { openDirections } from '@/ui/maps';
+import { editParkingNote } from '@/ui/parking-note';
+import { Pill } from '@/ui/pill';
+import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
+import { LoadingState, SyncBanner } from '@/ui/status';
+import { AppText } from '@/ui/text';
+import { severityColor, spacing, useTheme } from '@/ui/theme';
+
+const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+export default function CarScreen() {
+  const theme = useTheme();
+  const now = useNow();
+  const snapshot = useCar((s) => s.snapshot);
+  const status = useCar((s) => s.status);
+  const error = useCar((s) => s.error);
+  const refresh = useCar((s) => s.refresh);
+  const demoMode = useSettings((s) => s.demoMode);
+  const privacy = useSettings((s) => s.privacyMode);
+  const fuel = useFuel();
+  const reminders = useReminders(now);
+  const refuels = useUnloggedRefuels(now);
+  const spots = useParkingHistory();
+  const notes = useLog((s) => s.parkingNotes);
+  // Only what the header needs from the live feed, so per-second ticks don't re-render the screen.
+  const live = useCar(
+    useShallow((s) => {
+      const t = s.live ?? s.snapshot?.telemetry;
+      return { engineOn: t?.engineOn ?? false, minute: t ? Math.floor(t.ts / 60_000) : null };
+    })
+  );
+
+  const week = useMemo(() => {
+    if (!snapshot) return null;
+    const from = startOfWeek(now);
+    return {
+      summary: summarizeTrips(tripsBetween(snapshot.trips, from, now + 1)),
+      // Monday to Sunday, like the totals above the bars.
+      daily: weekDailyDistance(snapshot.trips, now),
+      today: startOfDay(now),
+    };
+  }, [snapshot, now]);
+
+  if (!snapshot) {
+    return (
+      <Screen refreshing={status === 'syncing'} onRefresh={refresh}>
+        {status === 'error' ? (
+          <EmptyState title="Couldn’t load your car" message={error ?? 'Something went wrong.'} action={{ label: 'Try again', onPress: refresh }} />
+        ) : (
+          <LoadingState title="Loading your car…" message="Fetching the latest status from Volkswagen." />
+        )}
+      </Screen>
+    );
+  }
+
+  const { telemetry, parking, batteryHistory } = snapshot;
+  const battery = telemetry.batteryV != null ? batteryStatus(telemetry.batteryV, telemetry.engineOn) : null;
+  const fuelColor = fuel ? (fuel.pct < 15 ? theme.red : fuel.pct < 25 ? theme.orange : theme.green) : theme.gray;
+  const due = reminders.filter((r) => r.state !== 'ok').slice(0, 2);
+  const refuel = refuels[refuels.length - 1];
+  // The spot the car is in now, for its note (the history's newest open stay).
+  const spot = spots[0]?.until == null ? spots[0] : undefined;
+  const note = spot ? noteFor(spot, notes) : undefined;
+  // Stored history can load before the car has ever reported (ts 0): show unknowns, never made-up values.
+  const hasReading = live.minute != null && live.minute > 0;
+
+  return (
+    <Screen refreshing={status === 'syncing'} onRefresh={refresh}>
+      <SyncBanner />
+      <CarHero profile={snapshot.profile} />
+      <View style={styles.statusRow}>
+        {hasReading ? (
+          <Pill
+            label={live.engineOn ? 'Engine on' : 'Parked'}
+            color={live.engineOn ? 'green' : 'gray'}
+            icon={live.engineOn ? 'engine.combustion.fill' : 'parkingsign'}
+          />
+        ) : null}
+        {demoMode ? <Pill label="Demo data" color="purple" icon="sparkles" /> : null}
+        <AppText variant="footnote" color="secondaryLabel" style={styles.updated}>
+          {hasReading && live.minute != null ? `Updated ${formatAge(Math.min(live.minute * 60_000, now), now)}` : 'No reading from the car yet'}
+        </AppText>
+      </View>
+
+      {live.engineOn ? <DrivingNow /> : null}
+
+      {live.engineOn ? (
+        <Card title="Live location" icon="location.fill" tint="blue" onPress={() => router.push('/car/track')}>
+          <AppText variant="subhead" color="secondaryLabel">
+            Follow your car on the map while it drives.
+          </AppText>
+        </Card>
+      ) : null}
+
+      {fuel ? (
+        <Card title="Fuel" icon="fuelpump.fill" tint="orange" trailing={formatAge(fuel.ts, now)}>
+          <View style={styles.fuelRow}>
+            <RingGauge progress={fuel.pct / 100} color={fuelColor}>
+              <AppText variant="title2" tabular style={{ color: fuelColor }}>
+                {Math.round(fuel.pct)}%
+              </AppText>
+            </RingGauge>
+            <View style={styles.fuelText}>
+              <Metric value={`~${formatKm(fuel.rangeKm)}`} unit="km" kind="estimated" caption="Range" />
+              <AppText variant="subhead" color="secondaryLabel" tabular>
+                {fuel.litres.toFixed(1)} L of {fuel.tankL} L · {fuel.kmPerL.toFixed(1)} km/l
+              </AppText>
+            </View>
+          </View>
+          {fuel.low ? (
+            <AppText variant="footnote" color="red" weight="600">
+              Fuel is low. Plan a stop at the pump.
+            </AppText>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {refuel ? (
+        <Card
+          title="Filled up?"
+          icon="fuelpump.circle.fill"
+          tint="blue"
+          onPress={() =>
+            router.push({
+              pathname: '/add-entry',
+              params: {
+                type: 'fuel',
+                litres: refuel.litres.toFixed(1),
+                odometer: refuel.odometerKm != null ? String(refuel.odometerKm) : '',
+                ts: String(refuel.ts),
+              },
+            })
+          }>
+          <AppText variant="subhead">
+            Fuel went from {Math.round(refuel.fromPct)}% to {Math.round(refuel.toPct)}% {formatAge(refuel.ts, now)}. Add
+            what you paid to track costs.
+          </AppText>
+        </Card>
+      ) : null}
+
+      <Grid>
+        <GridItem>
+          <Card title="Odometer" icon="gauge.with.dots.needle.67percent" tint="blue">
+            <Metric
+              size="small"
+              value={telemetry.odometerKm != null ? formatKm(telemetry.odometerKm) : '—'}
+              unit={telemetry.odometerKm != null ? 'km' : undefined}
+              caption={week && week.summary.count > 0 ? `+${formatKm(week.summary.distanceKm)} km this week` : undefined}
+            />
+          </Card>
+        </GridItem>
+        <GridItem>
+          <Card title="Battery" icon="minus.plus.batteryblock.fill" tint="green">
+            <Metric
+              size="small"
+              value={telemetry.batteryV != null ? telemetry.batteryV.toFixed(1) : '—'}
+              unit={telemetry.batteryV != null ? 'V' : undefined}
+              caption={battery?.label}
+              captionColor={battery?.severity === 'ok' ? 'secondaryLabel' : battery?.severity === 'warn' ? 'orange' : 'red'}
+            />
+            <Sparkline values={batteryHistory.map((p) => p.value)} color={severityColor(theme, battery?.severity ?? 'neutral')} width={130} height={24} />
+          </Card>
+        </GridItem>
+        <GridItem>
+          <Card
+            title="Engine"
+            icon="engine.combustion.fill"
+            tint={telemetry.milOn ? 'red' : 'indigo'}
+            accessibilityLabel="Engine status. Opens the warning lights guide."
+            onPress={() => router.push('/car/warnings')}>
+            <Metric
+              size="small"
+              value={telemetry.milOn == null ? '—' : telemetry.milOn ? 'Check' : 'No faults'}
+              caption={
+                telemetry.milOn == null
+                  ? 'No reading yet'
+                  : telemetry.milOn
+                  ? `Warning light on for ${formatKm(telemetry.distanceWithMilKm ?? 0)} km`
+                  : telemetry.distanceSinceDtcClearKm != null
+                    ? `${formatKm(telemetry.distanceSinceDtcClearKm)} km since last fault clear`
+                    : 'Warning light off'
+              }
+              captionColor={telemetry.milOn ? 'red' : 'secondaryLabel'}
+            />
+          </Card>
+        </GridItem>
+        <GridItem>
+          <Card title="Temperature" icon="thermometer.medium" tint="teal">
+            <Metric
+              size="small"
+              value={telemetry.coolantC != null ? String(Math.round(telemetry.coolantC)) : '—'}
+              unit={telemetry.coolantC != null ? '°C' : undefined}
+              caption={
+                telemetry.coolantC == null
+                  ? 'No reading yet'
+                  : live.engineOn
+                    ? `Coolant · intake ${telemetry.intakeAirC ?? '—'} °C`
+                    : 'Coolant, last reading'
+              }
+            />
+          </Card>
+        </GridItem>
+      </Grid>
+
+      {/* While driving, the last parked spot is stale; the Live location card above takes its place. */}
+      {parking && !live.engineOn ? (
+        <Card
+          title="Parked"
+          icon="parkingsign.circle.fill"
+          tint="blue"
+          trailing={formatSince(parking.since, now)}
+          accessibilityLabel={`Parked at ${privacy ? 'your parked spot' : (parking.location.label ?? 'last known spot')}. Open walking directions.`}
+          onPress={() => openDirections(parking.location)}>
+          <View style={styles.parkRow}>
+            <View style={styles.flex}>
+              <AppText variant="title3">{privacy ? 'Parked spot' : (parking.location.label ?? 'Last known spot')}</AppText>
+              {!privacy ? (
+                <AppText variant="footnote" color="secondaryLabel" tabular>
+                  {parking.location.lat.toFixed(4)}, {parking.location.lon.toFixed(4)}
+                </AppText>
+              ) : null}
+            </View>
+            <Pill label="Directions" color="blue" icon="arrow.triangle.turn.up.right.diamond.fill" />
+          </View>
+          {note ? <AppText variant="subhead">{note}</AppText> : null}
+          <View style={styles.parkActions}>
+            {spot ? (
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => editParkingNote(spot)}>
+                <AppText variant="subhead" color="blue">
+                  {note ? 'Edit note' : 'Add note'}
+                </AppText>
+              </Pressable>
+            ) : null}
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/car/parking')}>
+              <AppText variant="subhead" color="blue">
+                History
+              </AppText>
+            </Pressable>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/car/track')}>
+              <AppText variant="subhead" color="blue">
+                Live map
+              </AppText>
+            </Pressable>
+          </View>
+        </Card>
+      ) : null}
+
+      {week ? (
+        <Card title="This week" icon="chart.bar.fill" tint="teal" onPress={() => router.navigate('/trips')}>
+          <View style={styles.weekStats}>
+            <Metric size="small" value={formatKm(week.summary.distanceKm)} unit="km" caption={`${week.summary.count} trips`} />
+            <Metric
+              size="small"
+              value={week.summary.avgScore != null ? String(Math.round(week.summary.avgScore)) : '—'}
+              caption="Driving score"
+            />
+            <Metric size="small" value={String(week.summary.suddenBrakes)} caption="Hard stops" />
+          </View>
+          <BarChart
+            color={theme.teal}
+            data={week.daily.map((d) => ({
+              label: WEEKDAY[new Date(d.dayTs).getDay()],
+              value: d.km,
+              highlight: d.dayTs === week.today,
+            }))}
+          />
+        </Card>
+      ) : null}
+
+      <Card title="Coming up" icon="bell.badge.fill" tint="purple" onPress={() => router.navigate('/garage')}>
+        {due.length === 0 ? (
+          <AppText variant="subhead" color="secondaryLabel">
+            Nothing due in the next 30 days.
+          </AppText>
+        ) : (
+          due.map((r) => (
+            <View key={r.reminder.id} style={styles.dueRow}>
+              <AppText variant="headline" style={styles.flex}>
+                {r.reminder.title}
+              </AppText>
+              <AppText variant="subhead" color={r.state === 'overdue' ? 'red' : 'orange'} tabular>
+                {describeDue(r)}
+              </AppText>
+            </View>
+          ))
+        )}
+      </Card>
+    </Screen>
+  );
+}
+
+/** The live cluster; subscribes to the live feed on its own so only it re-renders each tick. */
+function DrivingNow() {
+  const data = useDrivingNow();
+  if (!data) return null;
+  return <DrivingNowCard {...data} onExpand={() => router.push('/cluster')} smoothingMs={DEMO_TICK_MS} />;
+}
+
+const styles = StyleSheet.create({
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  updated: {
+    flex: 1,
+    textAlign: 'right',
+  },
+  fuelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xl,
+  },
+  fuelText: {
+    flex: 1,
+    gap: spacing.sm,
+  },
+  parkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  parkActions: {
+    flexDirection: 'row',
+    gap: spacing.xl,
+  },
+  weekStats: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  dueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  flex: {
+    flex: 1,
+  },
+});

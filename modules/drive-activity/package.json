@@ -1,0 +1,7 @@
+{
+  "name": "drive-activity",
+  "version": "1.0.0",
+  "description": "Local Expo module: ActivityKit Live Activity for drives",
+  "main": "index.ts",
+  "private": true
+}

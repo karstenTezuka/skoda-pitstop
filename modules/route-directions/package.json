@@ -1,0 +1,7 @@
+{
+  "name": "route-directions",
+  "version": "1.0.0",
+  "description": "Local Expo module: driving routes (Apple Maps, iOS) and place names (iOS + Android Geocoder)",
+  "main": "index.ts",
+  "private": true
+}

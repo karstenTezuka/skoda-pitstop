@@ -1,0 +1,146 @@
+import * as SecureStore from 'expo-secure-store';
+
+/**
+ * Everything needed to talk to the VW backend without a new OTP.
+ * Persisted in the iOS Keychain, one entry per field (Keychain items are size-limited).
+ */
+export interface CloudSession {
+  deviceId: string;
+  mobile: string;
+  installationId: number | null;
+  loginId: number | null;
+  userId: number | null;
+  signStamp: number | null;
+  /** savwconnect bearer: bootstrap token, or the CRM token when the server issues one. */
+  token: string | null;
+  tokenTs: number | null;
+  verified: boolean;
+  vin: string | null;
+  /** Phone number registered on the telematics device, "+91…". */
+  telePhone: string | null;
+  cerenceToken: string | null;
+  teleToken: string | null;
+  carId: string | null;
+  /** When the car was first connected to the telematics service (from its token response). */
+  connectedSince: number | null;
+  /** Cached mapped VehicleProfile JSON and when it was fetched. */
+  profileJson: string | null;
+  profileTs: number | null;
+}
+
+export interface SessionStore {
+  load(): Promise<CloudSession | null>;
+  save(session: CloudSession): Promise<void>;
+  clear(): Promise<void>;
+}
+
+const FIELDS: (keyof CloudSession)[] = [
+  'deviceId',
+  'mobile',
+  'installationId',
+  'loginId',
+  'userId',
+  'signStamp',
+  'token',
+  'tokenTs',
+  'verified',
+  'vin',
+  'telePhone',
+  'cerenceToken',
+  'teleToken',
+  'carId',
+  'connectedSince',
+  'profileJson',
+  'profileTs',
+];
+
+const PREFIX = 'vw.';
+
+export function emptySession(deviceId: string): CloudSession {
+  return {
+    deviceId,
+    mobile: '',
+    installationId: null,
+    loginId: null,
+    userId: null,
+    signStamp: null,
+    token: null,
+    tokenTs: null,
+    verified: false,
+    vin: null,
+    telePhone: null,
+    cerenceToken: null,
+    teleToken: null,
+    carId: null,
+    connectedSince: null,
+    profileJson: null,
+    profileTs: null,
+  };
+}
+
+/** RFC 4122 v4-shaped id. Identifies this install to VW; not a secret. */
+export function newDeviceId(): string {
+  const hex = '0123456789abcdef';
+  let s = '';
+  for (let i = 0; i < 36; i++) {
+    if (i === 8 || i === 13 || i === 18 || i === 23) s += '-';
+    else if (i === 14) s += '4';
+    else if (i === 19) s += hex[8 + Math.floor(Math.random() * 4)];
+    else s += hex[Math.floor(Math.random() * 16)];
+  }
+  return s;
+}
+
+export const keychainSessionStore: SessionStore = {
+  async load() {
+    const values = await Promise.all(FIELDS.map((f) => SecureStore.getItemAsync(PREFIX + f)));
+    const raw = Object.fromEntries(FIELDS.map((f, i) => [f, values[i]]));
+    if (!raw.deviceId) return null;
+    const s = emptySession(raw.deviceId);
+    const num = (v: string | null) => (v == null || v === '' ? null : Number(v));
+    return {
+      ...s,
+      mobile: raw.mobile ?? '',
+      installationId: num(raw.installationId),
+      loginId: num(raw.loginId),
+      userId: num(raw.userId),
+      signStamp: num(raw.signStamp),
+      token: raw.token || null,
+      tokenTs: num(raw.tokenTs),
+      verified: raw.verified === 'true',
+      vin: raw.vin || null,
+      telePhone: raw.telePhone || null,
+      cerenceToken: raw.cerenceToken || null,
+      teleToken: raw.teleToken || null,
+      carId: raw.carId || null,
+      connectedSince: num(raw.connectedSince),
+      profileJson: raw.profileJson || null,
+      profileTs: num(raw.profileTs),
+    };
+  },
+  async save(session) {
+    await Promise.all(
+      FIELDS.map((f) => {
+        const v = session[f];
+        return v == null || v === '' ? SecureStore.deleteItemAsync(PREFIX + f) : SecureStore.setItemAsync(PREFIX + f, String(v));
+      })
+    );
+  },
+  async clear() {
+    // Keep the device id so VW sees the same installation next time.
+    await Promise.all(FIELDS.filter((f) => f !== 'deviceId').map((f) => SecureStore.deleteItemAsync(PREFIX + f)));
+  },
+};
+
+export function memorySessionStore(initial: CloudSession | null = null): SessionStore {
+  let current = initial;
+  return {
+    load: async () => (current ? { ...current } : null),
+    save: async (s) => {
+      current = { ...s };
+    },
+    clear: async () => {
+      current = current ? emptySession(current.deviceId) : null;
+    },
+  };
+}
