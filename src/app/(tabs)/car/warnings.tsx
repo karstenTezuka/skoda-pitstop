@@ -1,16 +1,13 @@
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
 
 import { searchWarnings, WARNING_GUIDE, type WarningFilter, type WarningGuideEntry } from '@/domain/warning-guide';
 import { warningLamps } from '@/domain/warnings';
 import { useTelemetry } from '@/hub/hooks';
 import { Segmented } from '@/ui/form';
-import { Icon } from '@/ui/icon';
 import { Row, Section } from '@/ui/list';
 import { EmptyState, Screen } from '@/ui/screen';
 import { AppText } from '@/ui/text';
-import { radius, spacing, useTheme } from '@/ui/theme';
 import { LAMP_COLOUR, SEVERITY_LABEL } from '@/ui/warning-meta';
 
 const FILTERS: { value: WarningFilter; label: string }[] = [
@@ -21,7 +18,6 @@ const FILTERS: { value: WarningFilter; label: string }[] = [
 ];
 
 export default function WarningLightsScreen() {
-  const theme = useTheme();
   const telemetry = useTelemetry();
   const [filter, setFilter] = useState<WarningFilter>('all');
   const [query, setQuery] = useState('');
@@ -54,19 +50,17 @@ export default function WarningLightsScreen() {
 
   return (
     <Screen>
-      <View style={[styles.search, { backgroundColor: theme.fillTertiary }]}>
-        <Icon name="magnifyingglass" size={16} weight="medium" tintColor={theme.secondaryLabel} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search lights, e.g. oil, tyre, ABS"
-          placeholderTextColor={theme.secondaryLabel}
-          style={[styles.searchInput, { color: theme.label }]}
-          clearButtonMode="while-editing"
-          autoCorrect={false}
-          accessibilityLabel="Search warning lights"
-        />
-      </View>
+      <Stack.Screen
+        options={{
+          headerSearchBarOptions: {
+            placeholder: 'Search lights, e.g. oil, tyre, ABS',
+            hideWhenScrolling: false,
+            autoCapitalize: 'none',
+            onChangeText: (e) => setQuery(e.nativeEvent.text),
+            onCancelButtonPress: () => setQuery(''),
+          },
+        }}
+      />
       <Segmented options={FILTERS} value={filter} onChange={setFilter} />
 
       {onNow.length > 0 && query === '' && filter === 'all' ? (
@@ -88,20 +82,3 @@ export default function WarningLightsScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    height: 44,
-    borderRadius: radius.control,
-    borderCurve: 'continuous',
-    paddingHorizontal: spacing.md,
-  },
-  searchInput: {
-    flex: 1,
-    alignSelf: 'stretch',
-    fontSize: 17,
-  },
-});
