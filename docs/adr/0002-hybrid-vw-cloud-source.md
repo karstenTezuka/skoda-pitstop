@@ -26,5 +26,5 @@ The first design excluded the official My Volkswagen cloud because it has no pub
 - The keys are now `EXPO_PUBLIC_VW_KEY_DATA` and `EXPO_PUBLIC_VW_KEY_REQUEST`. They are written into the git-ignored
   `.env.local` by `scripts/fetch-vw-keys.mjs`, or stored as secret EAS variables for cloud builds.
 - `EXPO_PUBLIC_*` values are inlined into the JavaScript bundle, so **any built app, including an APK on Releases,
-  contains the keys**. They are the fixed keys that OpenVW already publishes, and they grant nothing without an
-  owner's phone and OTP. Still, the repository itself never holds them.
+  contains the keys**. They are fixed keys shared by every client of VW India's service, and they grant nothing
+  without an owner's phone and OTP. Still, the repository itself never holds them.

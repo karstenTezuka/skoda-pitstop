@@ -121,12 +121,12 @@ are recorded in [docs/adr/](docs/adr/).
 [Expo](https://expo.dev) SDK 58 · React Native 0.88 · TypeScript · Expo Router · expo-sqlite · zustand · expo-maps ·
 SF Symbols and Material Symbols · small Swift and Kotlin modules.
 
-## Credits
+## VW keys and assets
 
-The open-source [OpenVW](https://github.com/biswatma/openvw) project (MIT) first documented the VW India Connect Plus
-protocol. `scripts/fetch-vw-keys.mjs` reads the client keys from it at setup time, so no keys are stored in this
-repository. Car photos load from Volkswagen's website at runtime and are not stored in this repository or shown in
-these screenshots.
+VW India's Connect Plus service expects two fixed client keys from every app that talks to it. They aren't stored in
+this repository: `scripts/fetch-vw-keys.mjs` downloads them at setup time into your git-ignored `.env.local` (see
+[SETUP.md](docs/SETUP.md#2-configure)). Car photos load from Volkswagen's website at runtime. They aren't stored in
+this repository or shown in these screenshots.
 
 ## License
 
