@@ -66,6 +66,7 @@ const car: CarSnapshot = {
 describe('buildSnapshot', () => {
   it('summarises the car for widgets', () => {
     const s = buildSnapshot({ car, fills: [], reminders: [], tankL: 45, now: 2_000_000, privacy: false });
+    expect(s.carName).toBe('Virtus');
     expect(s.fuelPct).toBe(46);
     expect(s.odometerKm).toBe(23435);
     expect(s.batterySeverity).toBe('warn'); // 12.3 V parked

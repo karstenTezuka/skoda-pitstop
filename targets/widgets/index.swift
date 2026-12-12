@@ -11,6 +11,7 @@ let appGroup: String = {
 
 struct Snapshot: Decodable {
     var writtenTs: Double = 0
+    var carName: String? = nil
     var updatedTs: Double = 0
     var fuelPct: Double? = nil
     var rangeKm: Double? = nil

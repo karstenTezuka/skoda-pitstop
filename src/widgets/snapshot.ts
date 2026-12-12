@@ -6,6 +6,8 @@
 export interface WidgetSnapshot {
   /** When the app last wrote this snapshot, epoch ms. */
   writtenTs: number;
+  /** The car's model name, e.g. "Virtus"; null before the first sync. */
+  carName: string | null;
   /** When the underlying car data was measured, epoch ms (0 if unknown). */
   updatedTs: number;
   fuelPct: number | null;
@@ -27,6 +29,7 @@ export interface WidgetSnapshot {
 
 export const EMPTY_SNAPSHOT: WidgetSnapshot = {
   writtenTs: 0,
+  carName: null,
   updatedTs: 0,
   fuelPct: null,
   rangeKm: null,

@@ -41,13 +41,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
-    // Pitstop never reads the phone's location (docs/adr/0006); keep libraries from adding it.
-    blockedPermissions: ['android.permission.ACCESS_COARSE_LOCATION', 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_BACKGROUND_LOCATION'],
+    // Pitstop never reads the phone's location (docs/adr/0006) or shared storage (exports go through the share
+    // sheet), and never draws over other apps; keep libraries and the template from adding these.
+    blockedPermissions: [
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+    ],
     ...(googleMapsApiKey ? { config: { googleMaps: { apiKey: googleMapsApiKey } } } : {}),
-  },
-  web: {
-    output: 'server',
-    favicon: './assets/images/favicon.png',
   },
   plugins: [
     'expo-router',

@@ -14,7 +14,7 @@ struct OverviewView: View {
         if let snap = snap, snap.fuelPct != nil || snap.odometerKm != nil {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Label("Virtus", systemImage: snap.engineOn ? "car.fill" : "parkingsign")
+                    Label(snap.carName ?? "Your car", systemImage: snap.engineOn ? "car.fill" : "parkingsign")
                         .font(.caption).fontWeight(.semibold)
                         .foregroundStyle(snap.engineOn ? .green : .secondary)
                     Spacer()

@@ -43,6 +43,7 @@ export function buildSnapshot(input: PublishInput): WidgetSnapshot {
 
   return {
     writtenTs: now,
+    carName: car.profile.model || null,
     updatedTs: t.ts,
     fuelPct: t.fuelPct,
     rangeKm: litres != null ? Math.round(rangeKm(litres, kmPerL)) : null,
