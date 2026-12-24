@@ -1,5 +1,7 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { getRecords } from '@/cloud/diagnostics';
 import { useCar, useSignedIn } from '@/hub/car-store';
 
 import { AppText } from './text';
@@ -20,6 +22,7 @@ export function FirstLoad() {
   const status = useCar((s) => s.status);
   const error = useCar((s) => s.error);
   const refresh = useCar((s) => s.refresh);
+  const [showDetails, setShowDetails] = useState(false);
 
   const booting = !sessionChecked;
   const waiting = signedIn && !hasData;
@@ -41,6 +44,21 @@ export function FirstLoad() {
               Try again
             </AppText>
           </Pressable>
+          {/* This overlay hides Garage and its diagnostics screen, so show the (masked) responses here. */}
+          <Pressable accessibilityRole="button" hitSlop={12} onPress={() => setShowDetails((v) => !v)}>
+            <AppText variant="subhead" color="blue">
+              {showDetails ? 'Hide details' : 'Show details'}
+            </AppText>
+          </Pressable>
+          {showDetails ? (
+            <ScrollView style={styles.details}>
+              <AppText variant="caption" color="secondaryLabel" selectable>
+                {getRecords()
+                  .map((r) => `${r.label} [${r.status}]\n${JSON.stringify(r.body, null, 2)}`)
+                  .join('\n\n') || 'No responses captured.'}
+              </AppText>
+            </ScrollView>
+          ) : null}
         </>
       ) : (
         <View accessibilityRole="progressbar" accessibilityLabel="Loading your car" style={styles.center}>
@@ -69,5 +87,9 @@ const styles = StyleSheet.create({
   },
   action: {
     marginTop: spacing.md,
+  },
+  details: {
+    alignSelf: 'stretch',
+    maxHeight: '55%',
   },
 });
