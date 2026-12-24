@@ -208,11 +208,46 @@ describe('VwClient Skoda car code (Cerence login)', () => {
   };
   const serviceToken: Route = { match: /CerenceToken/, handler: () => ({ body: { cerenceToken: 'cms-tok' } }) };
 
-  it('asks for the car code when the telematics service does not know the number', async () => {
-    const { client } = makeClient([...loginRoutes(), serviceToken, notRegistered]);
+  it('links an in-built (eSIM) car when Cerence rejects the number with 1109', async () => {
+    const { client, calls, store } = makeClient([
+      ...loginRoutes(),
+      serviceToken,
+      notRegistered,
+      { match: /AuthCode\/1\.0\/getAuthCode/, handler: () => ({ body: { data: enc({ authCode: 'AC-1', isSuccessful: true }) } }) },
+      { match: /requestaccess\/accessToken/, handler: () => ({ body: { token: 'esim-tok-1' } }) },
+      { match: /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\?vin=/, handler: () => ({ body: { cars: [{ _id: 'esim-car' }] } }) },
+    ]);
     await client.requestCode('9876543210');
     await client.confirmCode('123456');
-    await expect(client.linkTelematics()).rejects.toMatchObject({ kind: 'telematics_login' });
+    await client.linkTelematics();
+
+    const auth = calls.find((c) => /getAuthCode/.test(c.url))!;
+    expect(auth).toBeTruthy();
+    const tok = calls.find((c) => /requestaccess\/accessToken/.test(c.url))!;
+    expect(tok.body).toMatchObject({ authCode: 'AC-1', mobileNumber: '9876543210', vin: 'VINX' });
+    const resolve = calls.find((c) => /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\?vin=/.test(c.url))!;
+    expect(resolve.token).toBe('esim-tok-1');
+    expect(await store.load()).toMatchObject({ teleSource: 'inbuilt', teleToken: 'esim-tok-1', carId: 'esim-car' });
+  });
+
+  it('reads eSIM telemetry from the in-built host', async () => {
+    const { client, calls } = makeClient([
+      ...loginRoutes(),
+      serviceToken,
+      notRegistered,
+      { match: /AuthCode\/1\.0\/getAuthCode/, handler: () => ({ body: { data: enc({ authCode: 'AC-1', isSuccessful: true }) } }) },
+      { match: /requestaccess\/accessToken/, handler: () => ({ body: { token: 'esim-tok-1' } }) },
+      { match: /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\?vin=/, handler: () => ({ body: { cars: [{ _id: 'esim-car' }] } }) },
+      {
+        match: /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\/esim-car$/,
+        handler: () => ({ body: { telemetry: { fuelLevel: 40 } } }) },
+    ]);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+    await client.getTelemetry();
+    expect(calls.some((c) => /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\/esim-car$/.test(c.url))).toBe(true);
+    // No Cerence host call for an in-built car.
+    expect(calls.some((c) => /cerenceapi\.com\/api\/v1\/car\//.test(c.url))).toBe(false);
   });
 
   it('links the car through the Cerence code and renews with the refresh token', async () => {

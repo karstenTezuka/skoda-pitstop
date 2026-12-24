@@ -7,7 +7,13 @@ export const HOSTS = {
   auth: 'https://savwconnect.com/authentication/api/',
   registration: 'https://savwconnect.com/registration/api/',
   personalAssist: 'https://savwconnect.com/personalassist/api/',
+  /** Cerence telematics, used by cars with the plug-in OBD dongle. */
   telematics: 'https://savwipl-connect15.in.onecloud.cerenceapi.com',
+  /**
+   * In-built (eSIM) telematics, used by factory-connected cars that Cerence rejects with error 1109.
+   * Same /api/v1/car shape as Cerence, on Skoda's own host. From the MySkoda Plus app (InbuildTelematicsNetworkService).
+   */
+  inbuiltTelematics: 'https://interface.prod-savwconnect.com/V1',
 } as const;
 
 /** savwconnect.com brand code: what the MySkoda app sends. */

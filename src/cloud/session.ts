@@ -21,10 +21,12 @@ export interface CloudSession {
   cerenceToken: string | null;
   teleToken: string | null;
   /**
-   * Where teleToken comes from: 'cms' (minted from cerenceToken, the VW route) or 'cerence' (Cerence's own
-   * OTP login, needed by some Skoda accounts). With 'cerence', teleRefreshToken renews it.
+   * Where teleToken comes from and which host it talks to:
+   *  - 'cms'     : Cerence host, token minted from cerenceToken (the dongle/VW route).
+   *  - 'cerence' : Cerence host, token from Cerence's own OTP login; teleRefreshToken renews it.
+   *  - 'inbuilt' : in-built (eSIM) host interface.prod-savwconnect.com, token from getAuthCode → accessToken.
    */
-  teleSource: 'cms' | 'cerence' | null;
+  teleSource: 'cms' | 'cerence' | 'inbuilt' | null;
   teleRefreshToken: string | null;
   /** Pending Cerence OTP login between sending and confirming the code. Not persisted. */
   cerenceOtpSessionId: string | null;
@@ -125,7 +127,8 @@ export const keychainSessionStore: SessionStore = {
       telePhone: raw.telePhone || null,
       cerenceToken: raw.cerenceToken || null,
       teleToken: raw.teleToken || null,
-      teleSource: raw.teleSource === 'cms' || raw.teleSource === 'cerence' ? raw.teleSource : null,
+      teleSource:
+        raw.teleSource === 'cms' || raw.teleSource === 'cerence' || raw.teleSource === 'inbuilt' ? raw.teleSource : null,
       teleRefreshToken: raw.teleRefreshToken || null,
       carId: raw.carId || null,
       connectedSince: num(raw.connectedSince),

@@ -258,6 +258,11 @@ export class VwClient {
     return info.profile;
   }
 
+  /** Telematics host for the session's route: the eSIM host for in-built cars, Cerence otherwise. */
+  private teleHost(session: CloudSession): string {
+    return session.teleSource === 'inbuilt' ? HOSTS.inbuiltTelematics : HOSTS.telematics;
+  }
+
   /** Ensures the telematics-service token and the car id are present. */
   private ensureTelematics(): Promise<{ carId: string; teleToken: string }> {
     this.telematicsSetup ??= this.setupTelematics().finally(() => {
@@ -273,6 +278,12 @@ export class VwClient {
     // Linked through Cerence's own OTP login: renew with its refresh token, never the CMS route.
     if (session.teleSource === 'cerence') {
       if (!session.teleToken) await this.refreshCerenceToken();
+      return this.resolveCarId();
+    }
+
+    // In-built (eSIM) car: always renew through the two-step eSIM route, never Cerence.
+    if (session.teleSource === 'inbuilt') {
+      if (!session.teleToken) await this.setupInbuiltToken();
       return this.resolveCarId();
     }
 
@@ -328,9 +339,11 @@ export class VwClient {
       if (!token) {
         session.cerenceToken = null; // stale: re-fetch next time
         await this.persist();
-        // Error 1109 "Mobile was not registered": this account needs Cerence's own OTP login.
+        // Error 1109 "Mobile was not registered": this account's car isn't on Cerence. Try the in-built
+        // (eSIM) telematics route used by MySkoda Plus; that reaches factory-connected cars.
         if (lastError instanceof CloudError && /not registered/i.test(lastError.message)) {
-          throw new CloudError('telematics_login', lastError.message);
+          await this.setupInbuiltToken();
+          return this.resolveCarId();
         }
         if (lastError) throw lastError;
         throw new CloudError('auth', 'Could not get telematics access');
@@ -342,6 +355,50 @@ export class VwClient {
     return this.resolveCarId();
   }
 
+  /**
+   * In-built (eSIM) telematics token, for cars Cerence rejects with 1109. Two steps, from MySkoda Plus:
+   *   1. savwconnect getAuthCode (DES-encrypted, needs the bootstrap token) → authCode
+   *   2. interface.prod-savwconnect.com/V1/requestaccess/accessToken {authCode, mobileNumber, vin} → Bearer
+   * On success the session's telematics route becomes 'inbuilt'.
+   */
+  private async setupInbuiltToken(): Promise<void> {
+    const session = await this.getSession();
+    if (!session.vin) throw new CloudError('signed_out', 'Profile not loaded yet');
+    const bootstrap = await this.ensureToken();
+    const { gen } = this.channels();
+
+    const authResp = await requestEncrypted(
+      this.http,
+      'inbuiltAuthCode',
+      HOSTS.personalAssist + 'AuthCode/1.0/getAuthCode',
+      {
+        installationId: session.installationId,
+        mobileNo: session.mobile,
+        signStamp: session.signStamp ?? 0,
+        userId: session.userId,
+        vin: session.vin,
+      },
+      gen,
+      bootstrap
+    );
+    const authCode = strField(authResp.authCode);
+    if (!authCode) {
+      throw new CloudError('unexpected', strField(authResp.message) ?? 'Could not get an in-built car auth code');
+    }
+
+    const tokenResp = await requestJson(this.http, 'inbuiltAccessToken', {
+      method: 'POST',
+      url: `${HOSTS.inbuiltTelematics}/requestaccess/accessToken`,
+      body: JSON.stringify({ authCode, mobileNumber: session.mobile, vin: session.vin }),
+    });
+    const access = inbuiltTokenFrom(tokenResp);
+    if (!access) throw new CloudError('auth', 'Could not get in-built telematics access');
+    session.teleToken = access;
+    session.teleSource = 'inbuilt';
+    session.carId = null; // re-resolve against the eSIM host
+    await this.persist();
+  }
+
   /** Finds the telematics car id for the profile's VIN (once; cached in the session). */
   private async resolveCarId(): Promise<{ carId: string; teleToken: string }> {
     const session = await this.getSession();
@@ -349,7 +406,7 @@ export class VwClient {
     if (!session.carId) {
       const rc = await requestJson(this.http, 'resolveCar', {
         method: 'GET',
-        url: `${HOSTS.telematics}/api/v1/car?vin=${encodeURIComponent(session.vin)}`,
+        url: `${this.teleHost(session)}/api/v1/car?vin=${encodeURIComponent(session.vin)}`,
         token: session.teleToken,
       });
       session.carId = carIdFrom(rc);
@@ -439,10 +496,11 @@ export class VwClient {
   private async telematicsGet(label: string, path: (carId: string) => string): Promise<Json> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const { carId, teleToken } = await this.ensureTelematics();
+      const session = await this.getSession();
       try {
         return await requestJson(this.http, label, {
           method: 'GET',
-          url: HOSTS.telematics + path(carId),
+          url: this.teleHost(session) + path(carId),
           token: teleToken,
         });
       } catch (e) {
@@ -505,8 +563,9 @@ export class VwClient {
    */
   async liveHub(): Promise<{ url: string; token: () => Promise<string>; onRejected: () => Promise<void> }> {
     const { carId } = await this.ensureTelematics();
+    const session = await this.getSession();
     return {
-      url: `${HOSTS.telematics}/api/v1/car/${encodeURIComponent(carId)}`,
+      url: `${this.teleHost(session)}/api/v1/car/${encodeURIComponent(carId)}`,
       token: async () => (await this.ensureTelematics()).teleToken,
       onRejected: async () => {
         const session = await this.getSession();
@@ -560,6 +619,11 @@ function findString(value: unknown, key: string): string | null {
     if (found) return found;
   }
   return null;
+}
+
+/** Bearer token from the in-built (eSIM) accessToken reply. The app uses `token`/`jwtToken`/`accessToken`. */
+export function inbuiltTokenFrom(body: Json): string | null {
+  return findString(body, 'accessToken') ?? findString(body, 'jwtToken') ?? findString(body, 'token');
 }
 
 /** Access + refresh token from a Cerence login/refresh reply ({loginInfo:{tokenInfo}}, {tokenInfo} or flat). */
