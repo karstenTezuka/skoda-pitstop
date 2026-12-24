@@ -12,7 +12,12 @@ export type CloudErrorKind =
   /** Keys missing from .env.local. */
   | 'not_configured'
   /** No session; the owner needs to sign in. */
-  | 'signed_out';
+  | 'signed_out'
+  /**
+   * The account signed in, but the telematics service doesn't know it through the savwconnect route
+   * (Cerence error 1109 "Mobile was not registered"). A second OTP, from Cerence itself, links the car.
+   */
+  | 'telematics_login';
 
 export class CloudError extends Error {
   readonly kind: CloudErrorKind;
@@ -49,5 +54,7 @@ export function describeCloudError(e: unknown): string {
         : 'This build of Pitstop can’t reach Skoda. Install the latest version.';
     case 'signed_out':
       return 'Not signed in to MySkoda.';
+    case 'telematics_login':
+      return 'Skoda needs one more code to connect to your car. Sign in again to get it.';
   }
 }

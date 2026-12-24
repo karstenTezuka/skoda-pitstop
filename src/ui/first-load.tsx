@@ -29,6 +29,7 @@ export function FirstLoad() {
   if (!booting && !waiting) return null;
 
   const failed = !booting && hydrated && status === 'error';
+
   return (
     <View style={[StyleSheet.absoluteFill, styles.root, { backgroundColor: theme.background }]}>
       {failed ? (

@@ -20,6 +20,14 @@ export interface CloudSession {
   telePhone: string | null;
   cerenceToken: string | null;
   teleToken: string | null;
+  /**
+   * Where teleToken comes from: 'cms' (minted from cerenceToken, the VW route) or 'cerence' (Cerence's own
+   * OTP login, needed by some Skoda accounts). With 'cerence', teleRefreshToken renews it.
+   */
+  teleSource: 'cms' | 'cerence' | null;
+  teleRefreshToken: string | null;
+  /** Pending Cerence OTP login between sending and confirming the code. Not persisted. */
+  cerenceOtpSessionId: string | null;
   carId: string | null;
   /** When the car was first connected to the telematics service (from its token response). */
   connectedSince: number | null;
@@ -48,6 +56,8 @@ const FIELDS: (keyof CloudSession)[] = [
   'telePhone',
   'cerenceToken',
   'teleToken',
+  'teleSource',
+  'teleRefreshToken',
   'carId',
   'connectedSince',
   'profileJson',
@@ -71,6 +81,9 @@ export function emptySession(deviceId: string): CloudSession {
     telePhone: null,
     cerenceToken: null,
     teleToken: null,
+    teleSource: null,
+    teleRefreshToken: null,
+    cerenceOtpSessionId: null,
     carId: null,
     connectedSince: null,
     profileJson: null,
@@ -112,6 +125,8 @@ export const keychainSessionStore: SessionStore = {
       telePhone: raw.telePhone || null,
       cerenceToken: raw.cerenceToken || null,
       teleToken: raw.teleToken || null,
+      teleSource: raw.teleSource === 'cms' || raw.teleSource === 'cerence' ? raw.teleSource : null,
+      teleRefreshToken: raw.teleRefreshToken || null,
       carId: raw.carId || null,
       connectedSince: num(raw.connectedSince),
       profileJson: raw.profileJson || null,

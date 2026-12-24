@@ -161,7 +161,7 @@ export const useCar = create<CarStore>()((set, get) => ({
         set({ snapshot: fresh, status: 'idle', lastSyncTs: now });
       }
     } catch (e) {
-      const signedOut = e instanceof CloudError && (e.kind === 'auth' || e.kind === 'signed_out');
+      const signedOut = e instanceof CloudError && (e.kind === 'auth' || e.kind === 'signed_out' || e.kind === 'telematics_login');
       set({ status: 'error', error: describeCloudError(e), needsSignIn: signedOut });
     }
     if (refreshAgain) get().refresh();

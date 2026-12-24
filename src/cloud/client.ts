@@ -9,6 +9,7 @@ import type { CarEvent, Telemetry, Trip, VehicleProfile } from '@/model/types';
 
 import { BOOTSTRAP_TTL_MS, BRAND, CLIENT, HOSTS, MAX_TRIP_WINDOW_S, PROFILE_TTL_MS, type CloudKeys } from './config';
 import { desDecryptHex, desEncryptHex, isHex } from './des';
+import { recordResponse } from './diagnostics';
 import { CloudError } from './errors';
 import { requestEncrypted, requestJson, type HttpContext, type Json, type ResponseTap, type Transport } from './http';
 import { carIdFrom, mapEvents, mapLiveStatus, mapTelemetry, mapTrips, mapUserInfo, teleTokenFrom, type LiveStatus } from './mappers';
@@ -246,7 +247,7 @@ export class VwClient {
       const decoded = isHex(info.telematicsMobileRaw)
         ? safeDecode(info.telematicsMobileRaw, dataKey)
         : info.telematicsMobileRaw;
-      session.telePhone = decoded || '+91' + session.mobile;
+      session.telePhone = normalizeTelePhone(decoded) || '+91' + session.mobile;
     } else {
       session.telePhone = '+91' + session.mobile;
     }
@@ -269,6 +270,12 @@ export class VwClient {
     const session = await this.getSession();
     if (!session.vin) throw new CloudError('signed_out', 'Profile not loaded yet');
 
+    // Linked through Cerence's own OTP login: renew with its refresh token, never the CMS route.
+    if (session.teleSource === 'cerence') {
+      if (!session.teleToken) await this.refreshCerenceToken();
+      return this.resolveCarId();
+    }
+
     if (!session.cerenceToken) {
       const ct = await requestJson(this.http, 'serviceToken', {
         method: 'POST',
@@ -280,22 +287,65 @@ export class VwClient {
     }
 
     if (!session.teleToken) {
-      const phone = session.telePhone || '+91' + session.mobile;
-      const tt = await requestJson(this.http, 'telematicsToken', {
-        method: 'POST',
-        url: HOSTS.telematics + '/api/identity/v1/users/end-user/token',
-        token: session.cerenceToken,
-        body: JSON.stringify({ phone, vins: [session.vin] }),
-      });
-      const { token, createdAt } = teleTokenFrom(tt);
-      if (createdAt != null) session.connectedSince = createdAt;
+      // The car's telematics number (from the profile) and the sign-in number can differ; Skoda accounts
+      // sometimes register only one of them with the telematics service ("Mobile was not registered").
+      // Try each distinct candidate once, profile number first.
+      const candidates = [...new Set([normalizeTelePhone(session.telePhone), normalizeTelePhone(session.mobile)].filter(Boolean))];
+      if (__DEV__) {
+        recordResponse('telePhoneCheck', 0, {
+          candidates: candidates.length,
+          profileNumberPresent: !!normalizeTelePhone(session.telePhone),
+          profileSameAsSignIn: normalizeTelePhone(session.telePhone) === normalizeTelePhone(session.mobile),
+        });
+      }
+      let token: string | null = null;
+      let lastError: unknown = null;
+      for (const phone of candidates) {
+        let tt: Json;
+        try {
+          tt = await requestJson(this.http, 'telematicsToken', {
+            method: 'POST',
+            url: HOSTS.telematics + '/api/identity/v1/users/end-user/token',
+            token: session.cerenceToken,
+            body: JSON.stringify({ phone, vins: [session.vin] }),
+          });
+        } catch (e) {
+          // Only a 4xx "not registered"-style rejection moves on to the next number.
+          if (e instanceof CloudError && e.kind === 'unexpected') {
+            lastError = e;
+            continue;
+          }
+          throw e;
+        }
+        const minted = teleTokenFrom(tt);
+        if (minted.createdAt != null) session.connectedSince = minted.createdAt;
+        if (minted.token) {
+          token = minted.token;
+          session.telePhone = phone; // remember the number that worked
+          break;
+        }
+      }
       if (!token) {
         session.cerenceToken = null; // stale: re-fetch next time
+        await this.persist();
+        // Error 1109 "Mobile was not registered": this account needs Cerence's own OTP login.
+        if (lastError instanceof CloudError && /not registered/i.test(lastError.message)) {
+          throw new CloudError('telematics_login', lastError.message);
+        }
+        if (lastError) throw lastError;
         throw new CloudError('auth', 'Could not get telematics access');
       }
       session.teleToken = token;
+      session.teleSource = 'cms';
     }
 
+    return this.resolveCarId();
+  }
+
+  /** Finds the telematics car id for the profile's VIN (once; cached in the session). */
+  private async resolveCarId(): Promise<{ carId: string; teleToken: string }> {
+    const session = await this.getSession();
+    if (!session.vin || !session.teleToken) throw new CloudError('signed_out', 'Not linked');
     if (!session.carId) {
       const rc = await requestJson(this.http, 'resolveCar', {
         method: 'GET',
@@ -307,6 +357,79 @@ export class VwClient {
     }
     await this.persist();
     return { carId: session.carId, teleToken: session.teleToken };
+  }
+
+  /**
+   * Checks that the car can be reached after the savwconnect sign-in. Throws 'telematics_login' when
+   * this account needs the second (Cerence) code; see requestTelematicsCode.
+   */
+  async linkTelematics(): Promise<void> {
+    await this.ensureTelematics();
+  }
+
+  /**
+   * Second sign-in step for Skoda accounts the telematics service doesn't know through savwconnect:
+   * asks Cerence to text a code to the same number (what the MySkoda Connected app does).
+   */
+  async requestTelematicsCode(): Promise<void> {
+    const session = await this.getSession();
+    if (!session.mobile) throw new CloudError('signed_out', 'Start the sign-in again');
+    const body = await requestJson(this.http, 'cerenceOtp', {
+      method: 'POST',
+      url: HOSTS.telematics + '/api/identity/v1/auth/users/end-user/otp',
+      body: JSON.stringify({ countryCode: '+91', phoneNumber: session.mobile }),
+    });
+    const sessionId = findString(body, 'sessionId');
+    if (!sessionId) throw new CloudError('rejected', strField(body.message) ?? 'Could not send the car code');
+    session.cerenceOtpSessionId = sessionId;
+  }
+
+  /** Confirms the Cerence code; on success the car is linked through Cerence from then on. */
+  async confirmTelematicsCode(code: string): Promise<void> {
+    const digits = code.replace(/\D/g, '');
+    if (digits.length < 4) throw new CloudError('rejected', 'Enter the code from the SMS');
+    const session = await this.getSession();
+    if (!session.cerenceOtpSessionId) throw new CloudError('rejected', 'Code expired. Tap Resend and try again');
+    const body = await requestJson(this.http, 'cerenceLogin', {
+      method: 'POST',
+      url: HOSTS.telematics + '/api/identity/v1/auth/users/end-user/login',
+      body: JSON.stringify({ loginType: 0, username: 'mobile', sessionId: session.cerenceOtpSessionId, password: digits }),
+    });
+    const tokens = cerenceTokensFrom(body);
+    if (!tokens.access) throw new CloudError('rejected', strField(body.message) ?? 'That code was not accepted');
+    session.cerenceOtpSessionId = null;
+    session.teleToken = tokens.access;
+    session.teleRefreshToken = tokens.refresh;
+    session.teleSource = 'cerence';
+    session.carId = null;
+    const createdAt = teleTokenFrom(body).createdAt;
+    if (createdAt != null) session.connectedSince = createdAt;
+    await this.persist();
+    await this.resolveCarId();
+  }
+
+  /** Renews a Cerence-login token; 'telematics_login' when the refresh token is gone or refused. */
+  private async refreshCerenceToken(): Promise<void> {
+    const session = await this.getSession();
+    if (!session.teleRefreshToken) throw new CloudError('telematics_login', 'Car link expired');
+    let body: Json;
+    try {
+      body = await requestJson(this.http, 'cerenceRefresh', {
+        method: 'POST',
+        url: HOSTS.telematics + '/api/identity/v1/auth/users/refresh/token',
+        body: JSON.stringify({ refreshToken: session.teleRefreshToken }),
+      });
+    } catch (e) {
+      if (e instanceof CloudError && (e.kind === 'unexpected' || e.kind === 'auth')) {
+        throw new CloudError('telematics_login', 'Car link expired');
+      }
+      throw e;
+    }
+    const tokens = cerenceTokensFrom(body);
+    if (!tokens.access) throw new CloudError('telematics_login', 'Car link expired');
+    session.teleToken = tokens.access;
+    if (tokens.refresh) session.teleRefreshToken = tokens.refresh;
+    await this.persist();
   }
 
   /**
@@ -405,6 +528,46 @@ function safeDecode(hex: string, key: string): string {
   } catch {
     return '';
   }
+}
+
+/**
+ * The telematics service wants the car's number as +91XXXXXXXXXX. Skoda profiles can carry it as bare
+ * digits ("Mobile was not registered" otherwise). '' when there is no usable number.
+ */
+export function normalizeTelePhone(raw: string | null | undefined): string {
+  const text = (raw ?? '').trim();
+  const digits = text.replace(/\D/g, '');
+  if (digits.length === 10) return '+91' + digits;
+  if (digits.length === 12 && digits.startsWith('91')) return '+' + digits;
+  if (text.startsWith('+') && digits.length >= 10) return '+' + digits;
+  return '';
+}
+
+/** First non-empty string under `key`, at any depth (Cerence nests ids differently between calls). */
+function findString(value: unknown, key: string): string | null {
+  if (!value || typeof value !== 'object') return null;
+  if (Array.isArray(value)) {
+    for (const v of value) {
+      const found = findString(v, key);
+      if (found) return found;
+    }
+    return null;
+  }
+  const own = strField((value as Record<string, unknown>)[key]);
+  if (own) return own;
+  for (const v of Object.values(value)) {
+    const found = findString(v, key);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Access + refresh token from a Cerence login/refresh reply ({loginInfo:{tokenInfo}}, {tokenInfo} or flat). */
+export function cerenceTokensFrom(body: Json): { access: string | null; refresh: string | null } {
+  const b = body as Record<string, unknown>;
+  const info = (b.loginInfo as Record<string, unknown> | undefined)?.tokenInfo ?? b.tokenInfo ?? b;
+  const t = (info && typeof info === 'object' ? info : {}) as Record<string, unknown>;
+  return { access: strField(t.accessToken), refresh: strField(t.refreshToken) };
 }
 
 function numField(v: unknown): number | null {

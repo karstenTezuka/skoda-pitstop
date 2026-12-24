@@ -37,6 +37,23 @@ export function sanitize(value: unknown, key = ''): unknown {
 export function recordResponse(label: string, status: number, body: unknown): void {
   records = [{ label, status, ts: Date.now(), body: sanitize(body) }, ...records].slice(0, LIMIT);
   listeners.forEach((l) => l());
+  if (__DEV__) saveDevCopy();
+}
+
+/**
+ * Dev builds only: keeps the masked records in the app's Documents folder too, so a developer can read them
+ * from the simulator's app container without tapping through the app.
+ */
+function saveDevCopy(): void {
+  try {
+    // Required lazily so unit tests (and release builds) never load the native module.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { File, Paths } = require('expo-file-system') as typeof import('expo-file-system');
+    const file = new File(Paths.document, 'cloud-diagnostics.json');
+    file.write(JSON.stringify(records, null, 2));
+  } catch {
+    // Best effort; diagnostics must never break a sync.
+  }
 }
 
 export function getRecords(): ResponseRecord[] {

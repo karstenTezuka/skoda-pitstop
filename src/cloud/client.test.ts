@@ -2,7 +2,22 @@ import { desDecryptHex, desEncryptHex } from './des';
 import { CloudError } from './errors';
 import type { HttpRequest, HttpResponse } from './http';
 import { memorySessionStore, newDeviceId, emptySession } from './session';
-import { VwClient } from './client';
+import { normalizeTelePhone, VwClient } from './client';
+
+describe('normalizeTelePhone', () => {
+  it('turns Skoda profile numbers into +91XXXXXXXXXX', () => {
+    expect(normalizeTelePhone('9876543210')).toBe('+919876543210');
+    expect(normalizeTelePhone('919876543210')).toBe('+919876543210');
+    expect(normalizeTelePhone('+91 98765 43210')).toBe('+919876543210');
+    expect(normalizeTelePhone('+919876543210')).toBe('+919876543210');
+  });
+
+  it('returns empty for missing or unusable numbers', () => {
+    expect(normalizeTelePhone(null)).toBe('');
+    expect(normalizeTelePhone('')).toBe('');
+    expect(normalizeTelePhone('12345')).toBe('');
+  });
+});
 
 // Test keys (not the real ones); the client only needs 8-char DES keys.
 const KEYS = { data: 'datakey1', request: 'reqkey12' };
@@ -183,5 +198,71 @@ describe('VwClient telematics', () => {
     expect(t.fuelPct).toBe(40);
     // The token was re-minted: a second end-user/token call happened.
     expect(calls.filter((c) => /end-user\/token/.test(c.url)).length).toBe(2);
+  });
+});
+
+describe('VwClient Skoda car code (Cerence login)', () => {
+  const notRegistered: Route = {
+    match: /end-user\/token/,
+    handler: () => ({ status: 400, body: { errorCode: 1109, message: 'Mobile was not registered.' } }),
+  };
+  const serviceToken: Route = { match: /CerenceToken/, handler: () => ({ body: { cerenceToken: 'cms-tok' } }) };
+
+  it('asks for the car code when the telematics service does not know the number', async () => {
+    const { client } = makeClient([...loginRoutes(), serviceToken, notRegistered]);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+    await expect(client.linkTelematics()).rejects.toMatchObject({ kind: 'telematics_login' });
+  });
+
+  it('links the car through the Cerence code and renews with the refresh token', async () => {
+    let accessCount = 0;
+    const { client, calls, store } = makeClient([
+      ...loginRoutes(),
+      serviceToken,
+      notRegistered,
+      { match: /end-user\/otp/, handler: () => ({ body: { data: { sessionId: 'sid-1' } } }) },
+      {
+        match: /end-user\/login/,
+        handler: () => ({ body: { loginInfo: { tokenInfo: { accessToken: 'cer-acc-1', refreshToken: 'cer-ref-1' } } } }),
+      },
+      {
+        match: /refresh\/token/,
+        handler: () => ({ body: { tokenInfo: { accessToken: `cer-acc-${++accessCount + 1}`, refreshToken: 'cer-ref-2' } } }),
+      },
+      { match: /\/api\/v1\/car\?vin=/, handler: () => ({ body: { cars: [{ _id: 'car-1' }] } }) },
+    ]);
+    await client.requestCode('9876543210');
+    await client.confirmCode('123456');
+
+    await client.requestTelematicsCode();
+    const otp = calls.find((c) => /end-user\/otp/.test(c.url))!;
+    expect(otp.body).toEqual({ countryCode: '+91', phoneNumber: '9876543210' });
+
+    await client.confirmTelematicsCode('4321');
+    const login = calls.find((c) => /end-user\/login/.test(c.url))!;
+    expect(login.body).toMatchObject({ sessionId: 'sid-1', password: '4321', username: 'mobile' });
+    const saved = (await store.load())!;
+    expect(saved).toMatchObject({ teleSource: 'cerence', teleToken: 'cer-acc-1', teleRefreshToken: 'cer-ref-1', carId: 'car-1' });
+
+    // An expired token is renewed with the refresh token, never through the savwconnect route again.
+    saved.teleToken = null;
+    await store.save(saved);
+    // Drop the in-memory session so the client re-reads the stored one.
+    (client as unknown as { session: unknown }).session = null;
+    const before = calls.filter((c) => /end-user\/token/.test(c.url)).length;
+    await client.linkTelematics();
+    expect(calls.filter((c) => /refresh\/token/.test(c.url))).toHaveLength(1);
+    expect(calls.filter((c) => /end-user\/token/.test(c.url)).length).toBe(before);
+    expect((await store.load())!.teleToken).toBe('cer-acc-2');
+  });
+
+  it('asks for the car code again when the refresh token is refused', async () => {
+    const { client, store } = makeClient([
+      { match: /refresh\/token/, handler: () => ({ status: 401, body: { message: 'expired' } }) },
+    ]);
+    const s = emptySession(newDeviceId());
+    await store.save({ ...s, verified: true, vin: 'VINX', mobile: '9876543210', teleSource: 'cerence', teleRefreshToken: 'old' });
+    await expect(client.linkTelematics()).rejects.toMatchObject({ kind: 'telematics_login' });
   });
 });
