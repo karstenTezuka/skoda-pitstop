@@ -71,7 +71,7 @@ export default function TrackScreen() {
   if (!linked && !demoMode) {
     return (
       <Screen>
-        <EmptyState title="Live tracking unavailable" message="Sign in with your My Volkswagen account to follow your car live." />
+        <EmptyState title="Live tracking unavailable" message="Sign in with your MySkoda account to follow your car live." />
       </Screen>
     );
   }
@@ -163,7 +163,7 @@ export default function TrackScreen() {
         </Section>
       ) : null}
 
-      <Section footer="Live while Pitstop is open and the car is reporting; Volkswagen’s service sends updates every few seconds to a minute. Positions stay on this phone and the trail clears when the engine stops.">
+      <Section footer="Live while Pitstop is open and the car is reporting; Skoda’s service sends updates every few seconds to a minute. Positions stay on this phone and the trail clears when the engine stops.">
         <SwitchField label="Follow the car" value={follow} onValueChange={setFollow} />
         {car && !privacy ? (
           <Row icon="figure.walk" iconBackground="blue" title="Walking directions to the car" chevron onPress={() => openDirections(car)} />

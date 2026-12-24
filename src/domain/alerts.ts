@@ -204,7 +204,7 @@ const DEFAULT_BODY: Partial<Record<CarEventType, string>> = {
   tow: 'Your car is moving with the engine off. Check on it now.',
   impact: 'Your car sensed a knock or strong vibration while parked.',
   dongle_removed: 'The telematics device was unplugged. Car data has stopped.',
-  geofence: 'Your car crossed a geofence set in the My Volkswagen app.',
+  geofence: 'Your car crossed a geofence set in the MySkoda app.',
   speeding: 'Your car reported going over its speed limit.',
 };
 

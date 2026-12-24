@@ -35,8 +35,8 @@ export default function DiagnosticsScreen() {
       />
 
       <AppText variant="footnote" color="secondaryLabel" style={styles.intro}>
-        The most recent responses from Volkswagen’s servers, with VIN, phone, location and tokens masked. Share this when
-        reporting a problem after Volkswagen changes its service.
+        The most recent responses from Skoda’s servers, with VIN, phone, location and tokens masked. Share this when
+        reporting a problem after Skoda changes its service.
       </AppText>
 
       {records.length > 0 ? (
@@ -47,7 +47,7 @@ export default function DiagnosticsScreen() {
       ) : null}
 
       {records.length === 0 ? (
-        <EmptyState title="Nothing captured yet" message="Responses appear here after the app syncs with your Volkswagen account." />
+        <EmptyState title="Nothing captured yet" message="Responses appear here after the app syncs with your Skoda account." />
       ) : (
         records.map((r, i) => (
           <View key={`${r.ts}-${i}`} style={[styles.card, { backgroundColor: theme.card }]}>

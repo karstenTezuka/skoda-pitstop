@@ -102,10 +102,10 @@ export default function TripDetailScreen() {
               : route?.kind === 'road'
                 ? `Road route estimated by Apple Maps (est.): ${formatKm(route.distanceKm, 1)} km${
                     lengthMismatch(route.distanceKm, trip.distanceKm) <= 0.1 ? ', close to the ' : ' vs '
-                  }${formatKm(trip.distanceKm, 1)} km your car logged. VW records only where trips start and end.`
+                  }${formatKm(trip.distanceKm, 1)} km your car logged. Skoda records only where trips start and end.`
                 : Platform.OS === 'ios'
                   ? 'Straight line from start to end: no road route available right now.'
-                  : 'Straight line from start to end. VW records only where trips start and end.'}
+                  : 'Straight line from start to end. Skoda records only where trips start and end.'}
           </AppText>
         </View>
       ) : null}

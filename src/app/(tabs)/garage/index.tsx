@@ -77,7 +77,7 @@ export default function GarageScreen() {
   }
 
   function signOut() {
-    Alert.alert('Sign out of My Volkswagen?', 'Pitstop will show the sign-in screen. Your car history, logbook and settings stay on this phone for when you sign in again.', [
+    Alert.alert('Sign out of MySkoda?', 'Pitstop will show the sign-in screen. Your car history, logbook and settings stay on this phone for when you sign in again.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -150,7 +150,7 @@ export default function GarageScreen() {
         </Card>
       ) : null}
 
-      <Section header="Documents & reminders" footer="Insurance, PUC and warranty dates come from your VW account. You'll get reminders 30, 7 and 1 days before.">
+      <Section header="Documents & reminders" footer="Insurance, PUC and warranty dates come from your Skoda account. You'll get reminders 30, 7 and 1 days before.">
         {reminders.length === 0 ? (
           <Row title="Nothing due yet" subtitle="Dates appear here after your car first syncs." />
         ) : null}
@@ -275,10 +275,10 @@ export default function GarageScreen() {
         <Row icon="trash" title="Delete all car history" destructive onPress={deleteAll} />
       </Section>
 
-      <Section header="VW account" footer="Reads live data from your own My Volkswagen account. Everything stays on this phone.">
+      <Section header="Skoda account" footer="Reads live data from your own MySkoda account. Everything stays on this phone.">
         {linked ? (
           <>
-            <Row icon="checkmark.circle.fill" iconBackground="green" title="My Volkswagen" value="Connected" />
+            <Row icon="checkmark.circle.fill" iconBackground="green" title="MySkoda" value="Connected" />
             <Row icon="stethoscope" iconBackground="teal" title="Cloud diagnostics" chevron onPress={() => router.push('/diagnostics')} />
             <Row icon="rectangle.portrait.and.arrow.right" title="Sign out" destructive onPress={signOut} />
           </>
@@ -288,7 +288,7 @@ export default function GarageScreen() {
       </Section>
 
       <AppText variant="footnote" color="secondaryLabel" align="center">
-        Pitstop {Constants.expoConfig?.version ?? ''} · Not affiliated with Volkswagen
+        Pitstop {Constants.expoConfig?.version ?? ''} · Not affiliated with Skoda
       </AppText>
     </Screen>
   );

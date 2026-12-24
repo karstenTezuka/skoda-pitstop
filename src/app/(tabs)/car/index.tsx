@@ -68,7 +68,7 @@ export default function CarScreen() {
         {status === 'error' ? (
           <EmptyState title="Couldn’t load your car" message={error ?? 'Something went wrong.'} action={{ label: 'Try again', onPress: refresh }} />
         ) : (
-          <LoadingState title="Loading your car…" message="Fetching the latest status from Volkswagen." />
+          <LoadingState title="Loading your car…" message="Fetching the latest status from Skoda." />
         )}
       </Screen>
     );

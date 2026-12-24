@@ -198,7 +198,7 @@ export function useSignedIn(): boolean {
 }
 
 const EMPTY_PROFILE: CarSnapshot['profile'] = {
-  model: 'Volkswagen',
+  model: 'Skoda',
   variant: '',
   engine: '',
   gearbox: '',

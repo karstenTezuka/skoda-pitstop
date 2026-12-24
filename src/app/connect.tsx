@@ -75,11 +75,11 @@ export default function ConnectScreen() {
       automaticallyAdjustKeyboardInsets>
       <View style={styles.intro}>
         <AppText variant="largeTitle">Pitstop</AppText>
-        <AppText variant="title3">{expired ? 'Sign in again' : 'Sign in with My Volkswagen'}</AppText>
+        <AppText variant="title3">{expired ? 'Sign in again' : 'Sign in with MySkoda'}</AppText>
         <AppText variant="subhead" color="secondaryLabel">
           {expired
-            ? 'Your Volkswagen session expired. Sign in again to see your car; your history and logbook are still here.'
-            : 'Use the phone number and one-time code you use for the official Volkswagen app. Pitstop reads your own car’s data; nothing is shared, and everything stays on this phone.'}
+            ? 'Your Skoda session expired. Sign in again to see your car; your history and logbook are still here.'
+            : 'Use the phone number and one-time code you use for the official MySkoda app. Pitstop reads your own car’s data; nothing is shared, and everything stays on this phone.'}
         </AppText>
       </View>
 
@@ -88,7 +88,7 @@ export default function ConnectScreen() {
           footer={
             __DEV__
               ? 'Run `node scripts/fetch-vw-keys.mjs` in the project, then restart the dev server.'
-              : 'This build was made without its Volkswagen access keys. Install the latest version of Pitstop.'
+              : 'This build was made without its Skoda access keys. Install the latest version of Pitstop.'
           }>
           <View style={styles.rowPad}>
             <AppText variant="body" color="orange">
@@ -97,7 +97,7 @@ export default function ConnectScreen() {
           </View>
         </Section>
       ) : step === 'phone' ? (
-        <Section header="Mobile number" footer="The number registered with your Volkswagen connected-car account.">
+        <Section header="Mobile number" footer="The number registered with your Skoda connected-car account.">
           <Field
             label="+91"
             value={phone}

@@ -77,7 +77,7 @@ export default function WarningLightsScreen() {
         ))
       )}
       <AppText variant="footnote" color="secondaryLabel" align="center">
-        General guidance for Volkswagen petrol cars. Lamps vary by model and variant; your owner’s manual has the final word.
+        General guidance for Skoda petrol cars. Lamps vary by model and variant; your owner’s manual has the final word.
       </AppText>
     </Screen>
   );

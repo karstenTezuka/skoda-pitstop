@@ -1,5 +1,5 @@
 /**
- * Plain-language guide to the dashboard warning lights common to Volkswagen petrol cars
+ * Plain-language guide to the dashboard warning lights common to Skoda petrol cars
  * General guidance only: exact lamps vary by variant and year, and
  * the owner's manual is the authority. Symbols are SF Symbols (Material Symbols on Android), not VW artwork.
  */

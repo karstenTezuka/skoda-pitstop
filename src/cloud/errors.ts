@@ -34,20 +34,20 @@ export function describeCloudError(e: unknown): string {
   if (!(e instanceof CloudError)) return e instanceof Error ? e.message : String(e);
   switch (e.kind) {
     case 'network':
-      return 'Can’t reach Volkswagen right now. Check your connection.';
+      return 'Can’t reach Skoda right now. Check your connection.';
     case 'auth':
-      return 'Your Volkswagen session expired. Sign in again to keep your car up to date.';
+      return 'Your Skoda session expired. Sign in again to keep your car up to date.';
     case 'rate_limited':
-      return `Volkswagen is limiting requests.${e.retryAfterS ? ` Try again in ${Math.ceil(e.retryAfterS / 60)} min.` : ' Try again later.'}`;
+      return `Skoda is limiting requests.${e.retryAfterS ? ` Try again in ${Math.ceil(e.retryAfterS / 60)} min.` : ' Try again later.'}`;
     case 'rejected':
       return e.message;
     case 'unexpected':
-      return 'Volkswagen sent an unexpected response. Their service may have changed.';
+      return 'Skoda sent an unexpected response. Their service may have changed.';
     case 'not_configured':
       return __DEV__
         ? 'Cloud keys are missing. Run `node scripts/fetch-vw-keys.mjs` and restart the dev server.'
-        : 'This build of Pitstop can’t reach Volkswagen. Install the latest version.';
+        : 'This build of Pitstop can’t reach Skoda. Install the latest version.';
     case 'signed_out':
-      return 'Not signed in to My Volkswagen.';
+      return 'Not signed in to MySkoda.';
   }
 }

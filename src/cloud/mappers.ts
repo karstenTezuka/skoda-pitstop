@@ -309,7 +309,7 @@ export function mapUserInfo(body: Json): UserInfo {
   const v = obj(arr(body.vehicle)[0]);
   if (!v) throw new CloudError('unexpected', 'User info has no vehicle');
   const vin = str(v.vinNo) ?? str(v.vin);
-  const model = str(v.model) ?? str(v.telematics_Model) ?? 'Volkswagen';
+  const model = str(v.model) ?? str(v.telematics_Model) ?? 'Skoda';
   const variant = str(v.variant) ?? str(v.telematics_Variant) ?? '';
   const transmission = parseTransmission(variant);
   return {
