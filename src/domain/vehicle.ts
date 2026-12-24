@@ -24,20 +24,23 @@ export interface ModelSpec {
   match: string[];
 }
 
-/** Volkswagen India's connected models, newest first. Add yours here if it's missing. */
+/**
+ * Skoda India's connected models, newest first. Tank sizes are Indian spec-sheet figures (as used by CarPulse).
+ * Add yours here if it's missing.
+ */
 export const MODELS: ModelSpec[] = [
-  { key: 'virtus', name: 'Virtus', body: 'sedan', tankL: 45, match: ['virtus'] },
-  { key: 'taigun', name: 'Taigun', body: 'suv', tankL: 50, match: ['taigun'] },
-  { key: 'tiguan', name: 'Tiguan', body: 'suvLarge', match: ['tiguan'] },
-  { key: 't-roc', name: 'T-Roc', body: 'suv', match: ['troc'] },
-  { key: 'golf', name: 'Golf', body: 'hatchback', match: ['golf'] },
-  { key: 'polo', name: 'Polo', body: 'hatchback', tankL: 45, match: ['polo'] },
-  { key: 'vento', name: 'Vento', body: 'sedan', tankL: 55, match: ['vento'] },
-  { key: 'ameo', name: 'Ameo', body: 'sedan', match: ['ameo'] },
+  { key: 'kylaq', name: 'Kylaq', body: 'suv', tankL: 44, match: ['kylaq'] },
+  { key: 'slavia', name: 'Slavia', body: 'sedan', tankL: 45, match: ['slavia'] },
+  { key: 'kushaq', name: 'Kushaq', body: 'suv', tankL: 50, match: ['kushaq'] },
+  { key: 'kodiaq', name: 'Kodiaq', body: 'suvLarge', tankL: 58, match: ['kodiaq'] },
+  { key: 'octavia', name: 'Octavia', body: 'sedan', tankL: 50, match: ['octavia'] },
+  { key: 'superb', name: 'Superb', body: 'sedan', tankL: 66, match: ['superb'] },
+  { key: 'rapid', name: 'Rapid', body: 'sedan', tankL: 55, match: ['rapid'] },
+  { key: 'fabia', name: 'Fabia', body: 'hatchback', tankL: 45, match: ['fabia'] },
 ];
 
 /** Used when the model isn't in MODELS. */
-export const GENERIC_MODEL: ModelSpec = { key: 'generic', name: 'Volkswagen', body: 'sedan', match: [] };
+export const GENERIC_MODEL: ModelSpec = { key: 'generic', name: 'Skoda', body: 'sedan', match: [] };
 
 export interface VehicleInfo {
   spec: ModelSpec;
@@ -89,10 +92,10 @@ export function parseTransmission(text: string): Transmission | null {
 /** Engine implied by well-known trims when VW's strings don't name it. */
 function impliedEngine(spec: ModelSpec, variant: string): string {
   const v = variant.toLowerCase();
-  if (spec.key === 'tiguan') return '2.0 TSI';
-  if (spec.key === 'virtus' || spec.key === 'taigun') {
-    if (/gt\s*(plus|edge|sport)/.test(v)) return '1.5 TSI';
-    if (/gt\s*line|comfortline|highline|topline|trendline/.test(v)) return '1.0 TSI';
+  if (spec.key === 'kodiaq') return '2.0 TSI';
+  if (spec.key === 'kylaq') return '1.0 TSI';
+  if (spec.key === 'slavia' || spec.key === 'kushaq') {
+    if (/monte\s*carlo|sportline/.test(v) && /1\.5/.test(v)) return '1.5 TSI';
   }
   return '';
 }
@@ -112,7 +115,7 @@ function gearboxLabel(transmission: Transmission | null): string {
 
 /** Removes the brand and model name from the front of a variant, and gearbox codes from the end. */
 function trimOf(variant: string, spec: ModelSpec, model: string): string {
-  let t = variant.replace(/^\s*(volkswagen|vw)\s+/i, '');
+  let t = variant.replace(/^\s*(skoda|škoda|volkswagen|vw)\s+/i, '');
   for (const name of [spec.name, model].filter(Boolean)) {
     t = t.replace(new RegExp(`^\\s*${escapeRegExp(name)}\\s*`, 'i'), '');
   }
@@ -148,7 +151,7 @@ export function vehicleInfo(profile: Pick<VehicleProfile, 'model' | 'variant' | 
 }
 
 function titleCase(s: string): string {
-  if (!s || s.toLowerCase() === 'volkswagen') return '';
+  if (!s || ['skoda', 'škoda', 'volkswagen'].includes(s.toLowerCase())) return '';
   return s
     .toLowerCase()
     .split(/\s+/)

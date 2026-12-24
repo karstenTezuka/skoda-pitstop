@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fuelPricePaise: 9_480,
   privacyMode: false,
   demoMode: false,
-  demoCar: 'virtus',
+  demoCar: 'slavia',
   notificationsEnabled: true,
   serviceIntervalKm: 15_000,
   serviceIntervalMonths: 12,

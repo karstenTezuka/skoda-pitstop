@@ -3,12 +3,12 @@ import { findModel, GENERIC_MODEL, parseEngine, parseTransmission, RATIOS_1_0_TS
 const blank = { model: '', variant: '', engine: '', gearbox: '', colour: '' };
 
 describe('findModel', () => {
-  it('recognises models in VW’s strings, whatever the case or punctuation', () => {
-    expect(findModel('VIRTUS').key).toBe('virtus');
-    expect(findModel('', 'Taigun Topline 1.0 TSI AT').key).toBe('taigun');
-    expect(findModel('T-ROC').key).toBe('t-roc');
-    expect(findModel('Tiguan Allspace').body).toBe('suvLarge');
-    expect(findModel('Polo GT TSI').body).toBe('hatchback');
+  it('recognises models in Skoda’s strings, whatever the case or punctuation', () => {
+    expect(findModel('SLAVIA').key).toBe('slavia');
+    expect(findModel('', 'Kushaq Prestige 1.0 TSI AT').key).toBe('kushaq');
+    expect(findModel('KYLAQ').key).toBe('kylaq');
+    expect(findModel('Kodiaq L&K').body).toBe('suvLarge');
+    expect(findModel('Fabia').body).toBe('hatchback');
   });
 
   it('falls back to a generic sedan', () => {
@@ -30,11 +30,11 @@ describe('parseEngine / parseTransmission', () => {
 });
 
 describe('vehicleInfo', () => {
-  it('derives everything for a Virtus GT Line MQ', () => {
-    const v = vehicleInfo({ ...blank, model: 'Virtus', variant: 'Virtus GT Line MQ', colour: 'Rising Blue' });
+  it('derives everything for a Kylaq Signature MT', () => {
+    const v = vehicleInfo({ ...blank, model: 'Kylaq', variant: 'Skoda Kylaq Signature MT', colour: 'Olive Gold' });
     expect(v).toMatchObject({
-      displayName: 'Virtus',
-      trim: 'GT Line',
+      displayName: 'Kylaq',
+      trim: 'Signature MT',
       engine: '1.0 TSI',
       transmission: 'manual',
       gearbox: 'Manual',
@@ -44,9 +44,9 @@ describe('vehicleInfo', () => {
   });
 
   it('hides the gear estimate where ratios are unknown', () => {
-    expect(vehicleInfo({ ...blank, model: 'Taigun', variant: 'GT Plus DSG' }).gearRatios).toBeNull();
-    expect(vehicleInfo({ ...blank, model: 'Taigun', variant: 'GT Plus DSG' }).engine).toBe('1.5 TSI');
-    expect(vehicleInfo({ ...blank, model: 'Tiguan' })).toMatchObject({ engine: '2.0 TSI', redlineRpm: 6500, gearRatios: null });
+    expect(vehicleInfo({ ...blank, model: 'Slavia', variant: 'Monte Carlo 1.5 DSG' }).gearRatios).toBeNull();
+    expect(vehicleInfo({ ...blank, model: 'Slavia', variant: 'Monte Carlo 1.5 DSG' }).engine).toBe('1.5 TSI');
+    expect(vehicleInfo({ ...blank, model: 'Kodiaq' })).toMatchObject({ engine: '2.0 TSI', redlineRpm: 6500, gearRatios: null });
   });
 
   it('keeps explicit profile values over derived ones', () => {

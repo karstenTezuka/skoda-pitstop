@@ -80,25 +80,25 @@ function legsForDay(date: Date, rand: () => number): Leg[] {
   return [];
 }
 
-/** Demo cars to try the app with, one per model family (VW India strings, as the account would send them). */
+/** Demo cars to try the app with, one per model family (Skoda India-style strings, as the account would send them). */
 export const DEMO_CARS = {
-  virtus: { model: 'Virtus', variant: 'Virtus GT Line MQ', engine: '1.0 TSI', gearbox: '6-speed manual', colour: 'Rising Blue' },
-  virtusGt: { model: 'Virtus', variant: 'Virtus GT Plus Sport DSG', engine: '1.5 TSI', gearbox: '7-speed DSG', colour: 'Wild Cherry Red' },
-  taigun: { model: 'Taigun', variant: 'Taigun Topline AQ', engine: '1.0 TSI', gearbox: '6-speed automatic', colour: 'Curcuma Yellow' },
-  golf: { model: 'Golf', variant: 'Golf GTI', engine: '2.0 TSI', gearbox: '7-speed DSG', colour: 'Kings Red' },
-  tiguan: { model: 'Tiguan', variant: 'Tiguan R-Line', engine: '2.0 TSI', gearbox: '7-speed DSG', colour: 'Oryx White' },
-  polo: { model: 'Polo', variant: 'Polo Highline Plus MQ', engine: '1.0 TSI', gearbox: '6-speed manual', colour: 'Reflex Silver' },
+  slavia: { model: 'Slavia', variant: 'Slavia Style MT', engine: '1.0 TSI', gearbox: '6-speed manual', colour: 'Crystal Blue' },
+  slaviaMc: { model: 'Slavia', variant: 'Slavia Monte Carlo 1.5 TSI DSG', engine: '1.5 TSI', gearbox: '7-speed DSG', colour: 'Tornado Red' },
+  kushaq: { model: 'Kushaq', variant: 'Kushaq Prestige AT', engine: '1.0 TSI', gearbox: '6-speed automatic', colour: 'Honey Orange' },
+  kylaq: { model: 'Kylaq', variant: 'Kylaq Signature MT', engine: '1.0 TSI', gearbox: '6-speed manual', colour: 'Olive Gold' },
+  kodiaq: { model: 'Kodiaq', variant: 'Kodiaq L&K', engine: '2.0 TSI', gearbox: '7-speed DSG', colour: 'Moon White' },
+  octavia: { model: 'Octavia', variant: 'Octavia L&K', engine: '2.0 TSI', gearbox: '7-speed DSG', colour: 'Brilliant Silver' },
 } as const;
 
 export type DemoCar = keyof typeof DEMO_CARS;
 
 export const DEMO_CAR_LABELS: Record<DemoCar, string> = {
-  virtus: 'Virtus',
-  virtusGt: 'Virtus GT',
-  taigun: 'Taigun',
-  golf: 'Golf GTI',
-  tiguan: 'Tiguan',
-  polo: 'Polo',
+  slavia: 'Slavia',
+  slaviaMc: 'Slavia Monte Carlo',
+  kushaq: 'Kushaq',
+  kylaq: 'Kylaq',
+  kodiaq: 'Kodiaq',
+  octavia: 'Octavia',
 };
 
 export interface MockData {
@@ -107,7 +107,7 @@ export interface MockData {
   expenses: Expense[];
 }
 
-export function generateMockData(now: number, seed = 7, car: DemoCar = 'virtus'): MockData {
+export function generateMockData(now: number, seed = 7, car: DemoCar = 'slavia'): MockData {
   const rand = mulberry32(seed);
   const TANK_L = vehicleInfo({ ...DEMO_CARS[car] }).spec.tankL ?? DEFAULT_TANK_L;
   const days = 60;
@@ -267,7 +267,7 @@ function round2(n: number): number {
 }
 
 /** Demo source for one sample car. Simulates network latency so loading states are visible in demo mode. */
-export function mockSourceFor(car: DemoCar = 'virtus'): CarSource {
+export function mockSourceFor(car: DemoCar = 'slavia'): CarSource {
   return {
     id: 'mock',
     async fetchSnapshot(now) {
@@ -277,4 +277,4 @@ export function mockSourceFor(car: DemoCar = 'virtus'): CarSource {
   };
 }
 
-export const mockSource: CarSource = mockSourceFor('virtus');
+export const mockSource: CarSource = mockSourceFor('slavia');

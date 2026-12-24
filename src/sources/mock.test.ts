@@ -25,11 +25,11 @@ describe('generateMockData', () => {
   });
 
   it("fills each demo car's own tank size", () => {
-    const tank = vehicleInfo({ ...DEMO_CARS.taigun }).spec.tankL!; // 50 L, vs the Virtus's 45
-    const virtus = generateMockData(now, 7, 'virtus').fills;
-    const taigun = generateMockData(now, 7, 'taigun').fills;
+    const tank = vehicleInfo({ ...DEMO_CARS.kushaq }).spec.tankL!; // 50 L, vs the Slavia's 45
+    const slavia = generateMockData(now, 7, 'slavia').fills;
+    const kushaq = generateMockData(now, 7, 'kushaq').fills;
     const most = (fills: { litres: number }[]) => Math.max(...fills.map((f) => f.litres));
-    expect(most(taigun)).toBeGreaterThan(most(virtus));
-    expect(most(taigun)).toBeLessThanOrEqual(tank);
+    expect(most(kushaq)).toBeGreaterThan(most(slavia));
+    expect(most(kushaq)).toBeLessThanOrEqual(tank);
   });
 });

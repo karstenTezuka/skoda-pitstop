@@ -1,5 +1,7 @@
 /**
- * VW India Connect Plus endpoints and client identity. See docs/adr/0002.
+ * Skoda / VW India (SAVWIPL) Connect endpoints and client identity. See docs/adr/0002.
+ * Skoda and Volkswagen India share one backend; only the brand code differs (Skoda "C", VW "VW"),
+ * as found in CarPulse (github.com/CaptainT33mo/skoda-vw-app, MIT).
  */
 export const HOSTS = {
   auth: 'https://savwconnect.com/authentication/api/',
@@ -8,7 +10,8 @@ export const HOSTS = {
   telematics: 'https://savwipl-connect15.in.onecloud.cerenceapi.com',
 } as const;
 
-export const BRAND = 'VW';
+/** savwconnect.com brand code: what the MySkoda app sends. */
+export const BRAND = 'C';
 
 /** The backend expects the official Android client's identity. */
 export const CLIENT = {

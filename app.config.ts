@@ -54,6 +54,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(googleMapsApiKey ? { config: { googleMaps: { apiKey: googleMapsApiKey } } } : {}),
   },
   plugins: [
+    // Lowest supported iOS version for this Skoda build.
+    ['expo-build-properties', { ios: { deploymentTarget: '17.0' } }],
     'expo-router',
     ['expo-splash-screen', { backgroundColor: '#0B0B0D', image: './assets/images/splash-icon.png', imageWidth: 140 }],
     'expo-sqlite',
