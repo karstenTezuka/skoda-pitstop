@@ -28,18 +28,22 @@ function enc(payload: object): string {
 
 interface Route {
   match: RegExp;
-  handler: (req: HttpRequest) => { status?: number; body: object };
+  handler: (req: HttpRequest) => { status?: number; body: object; headers?: Record<string, string> };
 }
 
-/** A scripted transport: matches by URL, records calls, returns canned JSON. */
+/** A scripted transport: matches by URL, records calls, returns canned JSON (and optional headers). */
 function makeTransport(routes: Route[]) {
   const calls: { url: string; body?: object; token?: string }[] = [];
   const transport = async (req: HttpRequest): Promise<HttpResponse> => {
     calls.push({ url: req.url, body: req.body ? JSON.parse(req.body) : undefined, token: req.token });
     const route = routes.find((r) => r.match.test(req.url));
     if (!route) throw new Error(`No route for ${req.url}`);
-    const { status = 200, body } = route.handler(req);
-    return { status, text: JSON.stringify(body), headers: { get: () => null } };
+    const { status = 200, body, headers = {} } = route.handler(req);
+    return {
+      status,
+      text: JSON.stringify(body),
+      headers: { get: (name: string) => headers[name] ?? headers[name.toLowerCase()] ?? null },
+    };
   };
   return { transport, calls };
 }
@@ -214,7 +218,7 @@ describe('VwClient Skoda car code (Cerence login)', () => {
       serviceToken,
       notRegistered,
       { match: /AuthCode\/1\.0\/getAuthCode/, handler: () => ({ body: { data: enc({ authCode: 'AC-1', isSuccessful: true }) } }) },
-      { match: /requestaccess\/accessToken/, handler: () => ({ body: { token: 'esim-tok-1' } }) },
+      { match: /requestaccess\/accessToken/, handler: () => ({ body: {}, headers: { jwttoken: 'Bearer esim-tok-1' } }) },
       { match: /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\?vin=/, handler: () => ({ body: { cars: [{ _id: 'esim-car' }] } }) },
     ]);
     await client.requestCode('9876543210');
@@ -236,7 +240,7 @@ describe('VwClient Skoda car code (Cerence login)', () => {
       serviceToken,
       notRegistered,
       { match: /AuthCode\/1\.0\/getAuthCode/, handler: () => ({ body: { data: enc({ authCode: 'AC-1', isSuccessful: true }) } }) },
-      { match: /requestaccess\/accessToken/, handler: () => ({ body: { token: 'esim-tok-1' } }) },
+      { match: /requestaccess\/accessToken/, handler: () => ({ body: {}, headers: { jwttoken: 'Bearer esim-tok-1' } }) },
       { match: /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\?vin=/, handler: () => ({ body: { cars: [{ _id: 'esim-car' }] } }) },
       {
         match: /interface\.prod-savwconnect\.com\/V1\/api\/v1\/car\/esim-car$/,

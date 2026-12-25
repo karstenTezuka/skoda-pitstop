@@ -85,6 +85,23 @@ export async function requestJson(ctx: HttpContext, label: string, req: HttpRequ
 }
 
 /**
+ * Like requestJson, but also returns a named response header. The in-built (eSIM) token endpoint
+ * returns an empty body and puts the Bearer in the `jwttoken` header, so the body alone isn't enough.
+ */
+export async function requestWithHeader(
+  ctx: HttpContext,
+  label: string,
+  req: HttpRequest,
+  headerName: string
+): Promise<{ body: Json; header: string | null }> {
+  const res = await ctx.transport(req);
+  const body = parseJson(res.text);
+  ctx.tap?.(label, res.status, { ...body, [`_header_${headerName}`]: res.headers.get(headerName) ? 'present' : 'absent' });
+  const checked = check(label, res, body);
+  return { body: checked, header: res.headers.get(headerName) };
+}
+
+/**
  * Encrypted call: payload → {"rqt": DES-hex}; response {"data": DES-hex} → object.
  * Tries the expected key first, then the other one (the backend isn't consistent).
  */

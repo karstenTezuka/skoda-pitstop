@@ -11,7 +11,7 @@ import { BOOTSTRAP_TTL_MS, BRAND, CLIENT, HOSTS, MAX_TRIP_WINDOW_S, PROFILE_TTL_
 import { desDecryptHex, desEncryptHex, isHex } from './des';
 import { recordResponse } from './diagnostics';
 import { CloudError } from './errors';
-import { requestEncrypted, requestJson, type HttpContext, type Json, type ResponseTap, type Transport } from './http';
+import { requestEncrypted, requestJson, requestWithHeader, type HttpContext, type Json, type ResponseTap, type Transport } from './http';
 import { carIdFrom, mapEvents, mapLiveStatus, mapTelemetry, mapTrips, mapUserInfo, teleTokenFrom, type LiveStatus } from './mappers';
 import { emptySession, newDeviceId, type CloudSession, type SessionStore } from './session';
 
@@ -386,12 +386,18 @@ export class VwClient {
       throw new CloudError('unexpected', strField(authResp.message) ?? 'Could not get an in-built car auth code');
     }
 
-    const tokenResp = await requestJson(this.http, 'inbuiltAccessToken', {
-      method: 'POST',
-      url: `${HOSTS.inbuiltTelematics}/requestaccess/accessToken`,
-      body: JSON.stringify({ authCode, mobileNumber: session.mobile, vin: session.vin }),
-    });
-    const access = inbuiltTokenFrom(tokenResp);
+    // The token endpoint returns an empty body and puts the Bearer in the `jwttoken` response header.
+    const { body: tokenResp, header: jwt } = await requestWithHeader(
+      this.http,
+      'inbuiltAccessToken',
+      {
+        method: 'POST',
+        url: `${HOSTS.inbuiltTelematics}/requestaccess/accessToken`,
+        body: JSON.stringify({ authCode, mobileNumber: session.mobile, vin: session.vin }),
+      },
+      'jwttoken'
+    );
+    const access = stripBearer(jwt) ?? inbuiltTokenFrom(tokenResp);
     if (!access) throw new CloudError('auth', 'Could not get in-built telematics access');
     session.teleToken = access;
     session.teleSource = 'inbuilt';
@@ -621,7 +627,14 @@ function findString(value: unknown, key: string): string | null {
   return null;
 }
 
-/** Bearer token from the in-built (eSIM) accessToken reply. The app uses `token`/`jwtToken`/`accessToken`. */
+/** Strips a leading "Bearer " and returns the bare token, or null when empty. */
+export function stripBearer(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const t = v.replace(/^Bearer\s+/i, '').trim();
+  return t || null;
+}
+
+/** Bearer token from the in-built (eSIM) accessToken reply body, when it isn't in the header. */
 export function inbuiltTokenFrom(body: Json): string | null {
   return findString(body, 'accessToken') ?? findString(body, 'jwtToken') ?? findString(body, 'token');
 }
