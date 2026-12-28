@@ -545,7 +545,10 @@ export class VwClient {
       session.teleSource === 'inbuilt' && fromMs != null && toMs != null
         ? `&from=${Math.floor(fromMs)}&to=${Math.ceil(toMs)}`
         : '';
-    const body = await this.telematicsGet('events', (id) => `/api/v1/car/${id}/events?limit=50${window}`);
+    // The eSIM API fills `limit` from the OLDEST end of the window, so a small limit drops every recent
+    // event (and the latest parking spot). Ask for all of them; 30 days is a few hundred at most.
+    const limit = session.teleSource === 'inbuilt' ? 1000 : 50;
+    const body = await this.telematicsGet('events', (id) => `/api/v1/car/${id}/events?limit=${limit}${window}`);
     return mapEvents(body);
   }
 
