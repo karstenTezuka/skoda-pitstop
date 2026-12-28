@@ -14,7 +14,12 @@ export const HOSTS = {
    * Same /api/v1/car shape as Cerence, on Skoda's own host. From the MySkoda Plus app (InbuildTelematicsNetworkService).
    */
   inbuiltTelematics: 'https://interface.prod-savwconnect.com/V1',
+  /** In-built (eSIM) live push feed, Socket.IO v2 (path /realsync/socket/socket.io). */
+  inbuiltLive: 'https://socket.prod-savwconnect.com',
 } as const;
+
+/** Socket.IO namespace/path segment for the in-built (eSIM) live feed. */
+export const INBUILT_LIVE_NAMESPACE = '/realsync/socket/';
 
 /** savwconnect.com brand code: what the MySkoda app sends. */
 export const BRAND = 'C';

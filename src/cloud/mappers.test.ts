@@ -58,6 +58,13 @@ describe('mapTelemetry', () => {
   it('flags a changed shape', () => {
     expect(() => mapTelemetry({ car: {} }, 0)).toThrow(CloudError);
   });
+
+  it('drops the -9999 "no reading" sentinel used by the eSIM API', () => {
+    const t = mapTelemetry({ telemetry: { InCarTemp: { value: -9999 }, CoolantTemperature: { value: 87 } } }, 0);
+    expect(t.coolantC).toBe(87);
+    // The cabin-temp field maps to no modelled property, but -9999 must never surface as a value anywhere.
+    expect(mapTelemetry({ telemetry: { IntakeAirTemperature: { value: -9999 } } }, 0).intakeAirC).toBeNull();
+  });
 });
 
 describe('mapTrips', () => {
@@ -113,6 +120,32 @@ describe('mapTrips', () => {
   it('surfaces a server message and rejects a changed shape', () => {
     expect(() => mapTrips({ message: 'The max query time range is 2592000' })).toThrow('max query');
     expect(() => mapTrips({})).toThrow(CloudError);
+  });
+
+  it('reads an empty eSIM "no trips" message as an empty list', () => {
+    expect(mapTrips({ message: 'No trips available for the given vehicle and date range' })).toEqual([]);
+  });
+
+  it('in-built (eSIM) trips use seconds and kilometres, not minutes and metres', () => {
+    // A 5-minute, ~1 km trip: eSIM sends distance in km and times in seconds.
+    const esim = {
+      id: 'z',
+      startTime: 1_798_302_806_862,
+      endTime: 1_798_303_106_556,
+      distance: 1.0,
+      drivingTime: 30,
+      idleTime: 210,
+      maxSpeed: 40,
+      speed: 22,
+      driverScore: 100,
+      startLocation: { latitude: 12.9, longitude: 77.6 },
+      endLocation: { latitude: 12.95, longitude: 77.65 },
+    };
+    const [t] = mapTrips({ trips: [esim] }, true);
+    expect(t).toMatchObject({ distanceKm: 1.0, drivingS: 30, idleS: 210 });
+    // The same raw numbers on the Cerence path would be metres and minutes.
+    const [c] = mapTrips({ trips: [esim] });
+    expect(c).toMatchObject({ distanceKm: 0.001, drivingS: 30 * 60, idleS: 210 * 60 });
   });
 });
 

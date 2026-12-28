@@ -82,7 +82,11 @@ export function parseLooseDate(v: unknown): number | null {
 export function mapTelemetry(body: Json, fetchedAt: number): Telemetry {
   const t = obj(body.telemetry);
   if (!t) throw new CloudError('unexpected', 'Telemetry response has no "telemetry" object');
-  const n = (k: string) => num(valueOf(t[k]));
+  // The in-built (eSIM) API uses -9999 (and similar large negatives) as "no reading"; treat those as null.
+  const n = (k: string) => {
+    const v = num(valueOf(t[k]));
+    return v == null || v <= -9990 ? null : v;
+  };
   const device = obj(arr(body.devices)[0]);
   const engine = str(t.engine);
   const signal = num(device?.netSignal);
@@ -159,7 +163,7 @@ export function mapLiveStatus(body: unknown, receivedAt: number): LiveStatus {
 
 // --- trips -----------------------------------------------------------------
 
-export function mapTrips(body: Json): Trip[] {
+export function mapTrips(body: Json, inbuilt = false): Trip[] {
   if (!Array.isArray(body.trips)) {
     const msg = str(body.message);
     // The eSIM API returns a "no trips / none for this range" message instead of an empty array; that's not an error.
@@ -176,15 +180,23 @@ export function mapTrips(body: Json): Trip[] {
     if (startTs == null || endTs == null) continue;
     const startOdo = num(valueOf(t.startOdometer));
     const endOdo = num(valueOf(t.endOdometer));
-    const metres = num(t.distance);
-    // distance is metres (unverified); fall back to the odometer delta.
+    const rawDist = num(t.distance);
+    // Cerence sends distance in metres; the in-built (eSIM) API sends kilometres. Fall back to the odometer delta.
     const distanceKm =
-      metres != null && metres > 0 ? metres / 1000 : startOdo != null && endOdo != null ? Math.max(0, endOdo - startOdo) : 0;
+      rawDist != null && rawDist > 0
+        ? inbuilt
+          ? rawDist
+          : rawDist / 1000
+        : startOdo != null && endOdo != null
+          ? Math.max(0, endOdo - startOdo)
+          : 0;
     const start = point(t.startLocation);
     const end = point(t.endLocation);
-    // drivingTime/idleTime are minutes (unverified).
-    const drivingMin = num(t.drivingTime);
-    const idleMin = num(t.idleTime) ?? 0;
+    // Cerence: drivingTime/idleTime in minutes. In-built (eSIM): in SECONDS. Normalise to seconds.
+    const timeScale = inbuilt ? 1 : 60;
+    const drivingRaw = num(t.drivingTime);
+    const idleS = (num(t.idleTime) ?? 0) * timeScale;
+    const drivingS = drivingRaw != null ? drivingRaw * timeScale : Math.max(0, (endTs - startTs) / 1000 - idleS);
     out.push({
       id: str(t.id) ?? `t${startTs}`,
       source: 'cloud',
@@ -194,8 +206,8 @@ export function mapTrips(body: Json): Trip[] {
       driverScore: num(t.driverScore),
       maxSpeedKmh: num(t.maxSpeed) ?? 0,
       avgSpeedKmh: num(t.speed) ?? 0,
-      idleS: idleMin * 60,
-      drivingS: drivingMin != null ? drivingMin * 60 : Math.max(0, (endTs - startTs) / 1000 - idleMin * 60),
+      idleS,
+      drivingS,
       startOdometerKm: startOdo,
       endOdometerKm: endOdo,
       startFuelPct: num(valueOf(t.startFuelLevel)),
@@ -270,7 +282,10 @@ export function mapEvents(body: Json): CarEvent[] {
   for (const raw of arr(body.events)) {
     const e = obj(raw);
     if (!e) continue;
-    const ts = toMs(e.timestamp);
+    // The in-built (eSIM) feed stamps every event with the query time at the top level; the event's real
+    // time is on its location. Prefer the location timestamp when it's present.
+    const locTs = toMs(obj(e.location)?.timestamp);
+    const ts = locTs ?? toMs(e.timestamp);
     if (ts == null) continue;
     const kind = str(e.type) ?? '';
     const name = str(e.name) ?? str(e.code) ?? str(e.event) ?? 'Alert';

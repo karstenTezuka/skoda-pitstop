@@ -568,7 +568,7 @@ export class VwClient {
       const start = a * scale;
       const end = b * scale;
       const body = await this.telematicsGet('trips', (id) => `/api/v1/car/${id}/trips?limit=200&start_date=${start}&end_date=${end}`);
-      for (const trip of mapTrips(body)) byId.set(trip.id, trip);
+      for (const trip of mapTrips(body, inbuilt)) byId.set(trip.id, trip);
     }
     return [...byId.values()].sort((x, y) => x.startTs - y.startTs);
   }
@@ -578,18 +578,26 @@ export class VwClient {
    * getter is called on every (re)connect; `onRejected` drops a token the hub
    * refused, so the next attempt mints a fresh one.
    */
-  async liveHub(): Promise<{ url: string; token: () => Promise<string>; onRejected: () => Promise<void> }> {
+  async liveHub(): Promise<{
+    kind: 'signalr' | 'socketio';
+    url: string;
+    carId: string;
+    token: () => Promise<string>;
+    onRejected: () => Promise<void>;
+  }> {
     const { carId } = await this.ensureTelematics();
     const session = await this.getSession();
-    return {
-      url: `${this.teleHost(session)}/api/v1/car/${encodeURIComponent(carId)}`,
-      token: async () => (await this.ensureTelematics()).teleToken,
-      onRejected: async () => {
-        const session = await this.getSession();
-        session.teleToken = null;
-        await this.persist();
-      },
+    const onRejected = async () => {
+      const s = await this.getSession();
+      s.teleToken = null;
+      await this.persist();
     };
+    const token = async () => (await this.ensureTelematics()).teleToken;
+    if (session.teleSource === 'inbuilt') {
+      // In-built (eSIM) cars push over Socket.IO v2 at socket.prod-savwconnect.com, not SignalR.
+      return { kind: 'socketio', url: HOSTS.inbuiltLive, carId, token, onRejected };
+    }
+    return { kind: 'signalr', url: `${HOSTS.telematics}/api/v1/car/${encodeURIComponent(carId)}`, carId, token, onRejected };
   }
 
   async signOut(): Promise<void> {

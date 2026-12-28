@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { connectLive, type LiveConnection } from '@/cloud/live';
+import { connectLiveSocketIO } from '@/cloud/live-socketio';
 import { vwClient } from '@/cloud/provider';
 
 import { useCar } from './car-store';
@@ -29,7 +30,9 @@ export function useLiveFeed(): void {
       try {
         const access = await vwClient().liveHub();
         if (cancelled) return;
-        connection = await connectLive(access, {
+        // In-built (eSIM) cars push over Socket.IO; dongle/Cerence cars over SignalR.
+        const connect = access.kind === 'socketio' ? connectLiveSocketIO : connectLive;
+        connection = await connect(access, {
           onState: (state, error) => useLive.getState().setState(state, error),
           onStatus: ({ telemetry, position }) => {
             useLive.getState().countPush();
