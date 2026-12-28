@@ -540,10 +540,10 @@ export class VwClient {
 
   async getEvents(fromMs?: number, toMs?: number): Promise<CarEvent[]> {
     const session = await this.getSession();
-    // The in-built (eSIM) events endpoint requires from/to (epoch seconds); Cerence does not.
+    // The in-built (eSIM) events endpoint requires from/to in MILLISECONDS; Cerence needs no window.
     const window =
       session.teleSource === 'inbuilt' && fromMs != null && toMs != null
-        ? `&from=${Math.floor(fromMs / 1000)}&to=${Math.ceil(toMs / 1000)}`
+        ? `&from=${Math.floor(fromMs)}&to=${Math.ceil(toMs)}`
         : '';
     const body = await this.telematicsGet('events', (id) => `/api/v1/car/${id}/events?limit=50${window}`);
     return mapEvents(body);
@@ -555,14 +555,19 @@ export class VwClient {
    * window is computed in whole seconds and kept strictly under the cap.
    */
   async getTrips(fromMs: number, toMs: number): Promise<Trip[]> {
+    const session = await this.getSession();
     const byId = new Map<string, Trip>();
-    // One second under the cap, to stay clear of an inclusive-bound rejection.
-    const windowS = MAX_TRIP_WINDOW_S - 1;
+    // Cerence takes start_date/end_date in SECONDS; the in-built (eSIM) API takes MILLISECONDS.
+    const inbuilt = session.teleSource === 'inbuilt';
+    const scale = inbuilt ? 1000 : 1;
+    const windowS = MAX_TRIP_WINDOW_S - 1; // one second under the span cap
     const fromS = Math.floor(fromMs / 1000);
     const toS = Math.ceil(toMs / 1000);
     for (let a = fromS; a < toS; a += windowS) {
       const b = Math.min(a + windowS, toS);
-      const body = await this.telematicsGet('trips', (id) => `/api/v1/car/${id}/trips?limit=200&start_date=${a}&end_date=${b}`);
+      const start = a * scale;
+      const end = b * scale;
+      const body = await this.telematicsGet('trips', (id) => `/api/v1/car/${id}/trips?limit=200&start_date=${start}&end_date=${end}`);
       for (const trip of mapTrips(body)) byId.set(trip.id, trip);
     }
     return [...byId.values()].sort((x, y) => x.startTs - y.startTs);
