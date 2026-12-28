@@ -101,8 +101,8 @@ export function softOf(p: Palette, name: ColorName): string {
   return key in p ? p[key] : p.graySoft;
 }
 
-/** New York on iOS for journal headings; the system serif elsewhere. */
-export const SERIF = Platform.OS === 'ios' ? 'New York' : 'serif';
+/** New York (ui-serif) on iOS for journal headings; the system serif elsewhere. */
+export const SERIF = Platform.OS === 'ios' ? 'ui-serif' : 'serif';
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 export const radius = { card: 22, tile: 18, control: 12, pill: 999 } as const;
