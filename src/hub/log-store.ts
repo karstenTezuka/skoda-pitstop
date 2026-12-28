@@ -58,11 +58,8 @@ export const useLog = create<LogStore>()(
           reminders: s.reminders.filter((r) => r.id !== id),
         })),
       setTripPurpose: (tripId, purpose) =>
-        set((s) => {
-          // Store only business tags; personal is the default.
-          const { [tripId]: _, ...rest } = s.tripPurposes;
-          return { tripPurposes: purpose === 'business' ? { ...rest, [tripId]: purpose } : rest };
-        }),
+        // Kept explicitly (personal too), so an owner's choice wins over the tag the car's service sent.
+        set((s) => ({ tripPurposes: { ...s.tripPurposes, [tripId]: purpose } })),
       clearTripData: () => set({ tripPurposes: {}, parkingNotes: {} }),
       setParkingNote: (spotId, note) =>
         set((s) => {

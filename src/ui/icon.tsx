@@ -9,7 +9,12 @@ import type { ColorValue, StyleProp, ViewStyle } from 'react-native';
  */
 export const ICONS = {
   'abs.brakesignal': 'do_not_step',
+  'antenna.radiowaves.left.and.right': 'signal_cellular_alt',
   'antenna.radiowaves.left.and.right.slash': 'signal_disconnected',
+  'door.left.hand.closed': 'sensor_door',
+  'door.left.hand.open': 'door_open',
+  'fan.fill': 'mode_fan',
+  'lock.shield.fill': 'security',
   'aqi.medium': 'air',
   'arrow.down.right.and.arrow.up.left': 'close_fullscreen',
   'arrow.left.arrow.right': 'swap_horiz',

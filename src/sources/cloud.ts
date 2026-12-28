@@ -53,7 +53,11 @@ export const cloudSource: CarSource = {
         : eventParking;
 
     return {
-      profile: { ...profile, connectedSince: profile.connectedSince ?? client.connectedSince },
+      profile: {
+        ...profile,
+        connectedSince: profile.connectedSince ?? client.connectedSince,
+        connectivityEnd: profile.connectivityEnd ?? client.connectivityEnd,
+      },
       telemetry,
       trips,
       events,

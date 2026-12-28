@@ -2,8 +2,9 @@ import { DRIVING_EVENT_TYPES, type CarEvent, type CarEventType, type Trip, type 
 
 export type TripFilter = 'all' | TripPurpose;
 
+/** The owner's own tag first, then the tag stored on the car's account, else personal. */
 export function purposeOf(t: Trip, purposes: Record<string, TripPurpose>): TripPurpose {
-  return purposes[t.id] ?? 'personal';
+  return purposes[t.id] ?? t.serverPurpose ?? 'personal';
 }
 
 export function filterByPurpose(trips: Trip[], purposes: Record<string, TripPurpose>, filter: TripFilter): Trip[] {

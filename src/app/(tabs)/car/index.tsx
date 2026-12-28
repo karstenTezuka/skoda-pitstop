@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
+import { openDoors } from '@/domain/alerts';
 import { batteryStatus } from '@/domain/battery';
 import { formatAge, formatKm, formatSince } from '@/domain/format';
 import { describeDue } from '@/domain/reminders';
@@ -14,6 +15,7 @@ import { useLog } from '@/hub/log-store';
 import { useSettings } from '@/hub/settings-store';
 import { DEMO_TICK_MS } from '@/hub/use-demo-drive';
 import { useDrivingNow } from '@/hub/use-driving-now';
+import type { CabinStatus } from '@/model/types';
 import { Card } from '@/ui/card';
 import { CarHero } from '@/ui/car-hero';
 import { BarChart, RingGauge, Sparkline } from '@/ui/charts';
@@ -28,6 +30,23 @@ import { AppText } from '@/ui/text';
 import { severityColor, spacing, useTheme } from '@/ui/theme';
 
 const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+function capitalize(s: string): string {
+  return s ? s[0].toUpperCase() + s.slice(1) : s;
+}
+
+function signalCaption(bars: number | null): string {
+  return bars == null ? 'Signal unknown' : `Signal ${bars}/5`;
+}
+
+/** "Outside · AC on, set 20.5 °C, fan 2" from whatever the car reports. */
+function climateCaption(c: CabinStatus): string {
+  const parts = ['Outside'];
+  if (c.acOn != null) parts.push(c.acOn ? 'AC on' : 'AC off');
+  if (c.acSetC != null) parts.push(`set ${c.acSetC.toFixed(1)} °C`);
+  if (c.acOn && c.blower) parts.push(`fan ${c.blower}`);
+  return parts.length > 1 ? `${parts[0]} · ${parts.slice(1).join(', ')}` : 'Outside, last reading';
+}
 
 export default function CarScreen() {
   const theme = useTheme();
@@ -75,6 +94,10 @@ export default function CarScreen() {
   }
 
   const { telemetry, parking, batteryHistory } = snapshot;
+  // Doors, climate and signal: only in-built (eSIM) cars report these.
+  const cabin = telemetry.cabin ?? null;
+  const doorsOpen = cabin ? openDoors(cabin.doors) : [];
+  const doorsKnown = cabin ? Object.values(cabin.doors).some((d) => d != null) : false;
   const battery = telemetry.batteryV != null ? batteryStatus(telemetry.batteryV, telemetry.engineOn) : null;
   const fuelColor = fuel ? (fuel.pct < 15 ? theme.red : fuel.pct < 25 ? theme.orange : theme.green) : theme.gray;
   const due = reminders.filter((r) => r.state !== 'ok').slice(0, 2);
@@ -221,6 +244,30 @@ export default function CarScreen() {
             />
           </Card>
         </GridItem>
+        {cabin ? (
+          <GridItem>
+            <Card title="Doors" icon={doorsOpen.length > 0 ? 'door.left.hand.open' : 'door.left.hand.closed'} tint={doorsOpen.length > 0 ? 'orange' : 'green'}>
+              <Metric
+                size="small"
+                value={doorsKnown ? (doorsOpen.length === 0 ? 'All closed' : doorsOpen.length === 1 ? 'One open' : `${doorsOpen.length} open`) : '—'}
+                caption={doorsOpen.length > 0 ? capitalize(doorsOpen.join(', ')) : signalCaption(telemetry.signalBars)}
+                captionColor={doorsOpen.length > 0 ? 'orange' : 'secondaryLabel'}
+              />
+            </Card>
+          </GridItem>
+        ) : null}
+        {cabin ? (
+          <GridItem>
+            <Card title="Climate" icon="fan.fill" tint="teal">
+              <Metric
+                size="small"
+                value={cabin.ambientC != null ? cabin.ambientC.toFixed(1) : '—'}
+                unit={cabin.ambientC != null ? '°C' : undefined}
+                caption={climateCaption(cabin)}
+              />
+            </Card>
+          </GridItem>
+        ) : null}
       </Grid>
 
       {/* While driving, the last parked spot is stale; the Live location card above takes its place. */}

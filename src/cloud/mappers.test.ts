@@ -5,6 +5,7 @@ import {
   eventCounts,
   mapEvents,
   mapTelemetry,
+  mapItinerary,
   mapTrips,
   mapUserInfo,
   parkingFromEvents,
@@ -243,5 +244,70 @@ describe('profile and tokens', () => {
     expect(parseLooseDate('')).toBeNull();
     expect(toMs(1_700_000_000)).toBe(1_700_000_000_000);
     expect(toMs(1_700_000_000_000)).toBe(1_700_000_000_000);
+  });
+});
+
+describe('eSIM extras', () => {
+  const esim = {
+    netSignal: 2,
+    devices: null,
+    telemetry: {
+      DoorStatusDriver: { value: 0 },
+      DoorStatusPassanger: { value: 0 },
+      DoorStatusDriverRear: { value: 0 },
+      DoorStatusPassangerRear: { value: 0 },
+      DoorStatusTrunk: { value: 1 },
+      DoorStatusBonnet: { value: 0 },
+      AmbientTemp: { value: 24.5, unit: 'celsius' },
+      ACsetTemp: { value: 20.5, unit: 'celsius' },
+      AcStatus: { value: 0 },
+      BlowerSpeed: { value: 2 },
+      GearPosition: { value: 1 },
+      Stolenvehicle: { value: 'normal' },
+      ImpactStatus: { value: 'normal' },
+    },
+  };
+
+  it('reads doors, climate, gear and flags into cabin, and the top-level signal', () => {
+    const t = mapTelemetry(esim, 0);
+    expect(t.signalBars).toBe(2);
+    expect(t.cabin).toMatchObject({
+      doors: { driver: false, boot: true, bonnet: false },
+      ambientC: 24.5,
+      acSetC: 20.5,
+      acOn: false,
+      blower: 2,
+      gear: 1,
+      theft: 'normal',
+      impact: 'normal',
+    });
+  });
+
+  it('leaves cabin out for dongle cars', () => {
+    expect(mapTelemetry({ telemetry: { FuelLevel: { value: 50 } } }, 0).cabin).toBeUndefined();
+  });
+
+  it('adds speed vs limit to speed-limit events', () => {
+    const [e] = mapEvents({
+      events: [{ type: 'speedLimit', actualSpeed: 81, speedLimit: 80, timestamp: 5, location: { timestamp: 1_797_790_814_850, latitude: 13, longitude: 77 } }],
+    });
+    expect(e).toMatchObject({ type: 'speeding', detail: '81 km/h in a 80 km/h zone', ts: 1_797_790_814_850 });
+  });
+
+  it('reads the trip tag and the recorded GPS path', () => {
+    const [t] = mapTrips({ trips: [{ id: 'b', startTime: 1, endTime: 2, distance: 3, tags: ['Business'] }] }, true);
+    expect(t.serverPurpose).toBe('business');
+    expect(
+      mapItinerary({
+        itinerary: [
+          { latitude: [13.04, 13.05], longitude: [77.62, 77.63] },
+          { latitude: [0, 13.06], longitude: [0, 77.64] },
+        ],
+      })
+    ).toEqual([
+      { lat: 13.04, lon: 77.62 },
+      { lat: 13.05, lon: 77.63 },
+      { lat: 13.06, lon: 77.64 },
+    ]);
   });
 });

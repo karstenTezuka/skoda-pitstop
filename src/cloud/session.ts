@@ -33,6 +33,8 @@ export interface CloudSession {
   carId: string | null;
   /** When the car was first connected to the telematics service (from its token response). */
   connectedSince: number | null;
+  /** When the car's connected-services (eSIM) plan ends, from the eSIM car record. */
+  connectivityEnd: number | null;
   /** Cached mapped VehicleProfile JSON and when it was fetched. */
   profileJson: string | null;
   profileTs: number | null;
@@ -62,6 +64,7 @@ const FIELDS: (keyof CloudSession)[] = [
   'teleRefreshToken',
   'carId',
   'connectedSince',
+  'connectivityEnd',
   'profileJson',
   'profileTs',
 ];
@@ -88,6 +91,7 @@ export function emptySession(deviceId: string): CloudSession {
     cerenceOtpSessionId: null,
     carId: null,
     connectedSince: null,
+    connectivityEnd: null,
     profileJson: null,
     profileTs: null,
   };
@@ -132,6 +136,7 @@ export const keychainSessionStore: SessionStore = {
       teleRefreshToken: raw.teleRefreshToken || null,
       carId: raw.carId || null,
       connectedSince: num(raw.connectedSince),
+      connectivityEnd: num(raw.connectivityEnd),
       profileJson: raw.profileJson || null,
       profileTs: num(raw.profileTs),
     };

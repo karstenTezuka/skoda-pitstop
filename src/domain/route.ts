@@ -10,8 +10,11 @@ import { distanceKm } from './fences';
 
 export interface TripRoute {
   tripId: string;
-  /** 'road' = Apple Maps route; 'straight' = routing failed, start→end line. */
-  kind: 'road' | 'straight';
+  /**
+   * 'gps' = the path the car itself recorded (eSIM cars); 'road' = Apple Maps route;
+   * 'straight' = routing failed, start→end line.
+   */
+  kind: 'gps' | 'road' | 'straight';
   points: GeoPoint[];
   /** Length of the chosen route, km. */
   distanceKm: number;

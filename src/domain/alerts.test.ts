@@ -201,3 +201,46 @@ describe('notification copy', () => {
     expect(alertNotification({ id: 'g', ts: 1, type: 'geofence', title: 'Left geofence', origin: 'cloud' }, ctx).category).toBe('pitstopFence');
   });
 });
+
+describe('eSIM cabin alerts', () => {
+  const base: Telemetry = {
+    ts: 1_000,
+    source: 'cloud',
+    engineOn: false,
+    fuelPct: 80,
+    odometerKm: 1,
+    speedKmh: 0,
+    rpm: 0,
+    coolantC: null,
+    intakeAirC: null,
+    engineLoadPct: null,
+    batteryV: 12.6,
+    milOn: false,
+    distanceWithMilKm: null,
+    distanceSinceDtcClearKm: null,
+    signalBars: 2,
+    cabin: {
+      doors: { driver: false, passenger: false, rearLeft: false, rearRight: false, boot: true, bonnet: false },
+      ambientC: 24,
+      acSetC: 20,
+      acOn: false,
+      blower: 0,
+      gear: 1,
+      theft: 'normal',
+      impact: 'normal',
+    },
+  };
+
+  it('warns about an opening left open while parked, not while driving', () => {
+    const parked = computedAlerts({ trips: [], telemetry: base, speedLimitKmh: 100 });
+    expect(parked.find((a) => a.id === 'door_open@1000')).toMatchObject({ title: 'Boot open' });
+    const driving = computedAlerts({ trips: [], telemetry: { ...base, engineOn: true }, speedLimitKmh: 100 });
+    expect(driving.some((a) => a.id.startsWith('door_open'))).toBe(false);
+  });
+
+  it('raises theft and impact flags only when not normal', () => {
+    expect(computedAlerts({ trips: [], telemetry: base, speedLimitKmh: 100 }).some((a) => a.type === 'impact')).toBe(false);
+    const flagged = computedAlerts({ trips: [], telemetry: { ...base, cabin: { ...base.cabin!, theft: 'stolen' } }, speedLimitKmh: 100 });
+    expect(flagged.find((a) => a.id === 'theft@1000')).toMatchObject({ title: 'Theft alert', type: 'impact' });
+  });
+});

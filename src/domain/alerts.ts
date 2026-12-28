@@ -3,7 +3,7 @@
  * from telemetry and trips, so they work even without VW's alert service.
  * Pure functions; ids are stable so re-running never duplicates an alert.
  */
-import type { CarEvent, CarEventType, GeoPoint, Telemetry, Trip } from '@/model/types';
+import type { CarEvent, CarEventType, DoorStatus, GeoPoint, Telemetry, Trip } from '@/model/types';
 
 import { formatTime } from './format';
 
@@ -104,8 +104,51 @@ export function computedAlerts({ trips, telemetry, speedLimitKmh }: ComputeInput
         origin: 'pitstop',
       });
     }
+    out.push(...cabinAlerts(telemetry));
   }
   return out.sort((a, b) => b.ts - a.ts);
+}
+
+/** Names of the openings the car reports as open. */
+export function openDoors(doors: DoorStatus): string[] {
+  const names: [keyof DoorStatus, string][] = [
+    ['driver', 'driver door'],
+    ['passenger', 'passenger door'],
+    ['rearLeft', 'rear left door'],
+    ['rearRight', 'rear right door'],
+    ['boot', 'boot'],
+    ['bonnet', 'bonnet'],
+  ];
+  return names.filter(([k]) => doors[k] === true).map(([, n]) => n);
+}
+
+/**
+ * Alerts from the eSIM car's own body flags: theft, impact, and a door left open while parked.
+ * One alert per reading (keyed by its timestamp), so each one notifies once.
+ */
+function cabinAlerts(t: Telemetry): Alert[] {
+  const c = t.cabin;
+  if (!c) return [];
+  const out: Alert[] = [];
+  if (c.theft && c.theft !== 'normal') {
+    out.push({ id: `theft@${t.ts}`, ts: t.ts, type: 'impact', title: 'Theft alert', detail: `The car reports: ${c.theft}.`, origin: 'cloud' });
+  }
+  if (c.impact && c.impact !== 'normal') {
+    out.push({ id: `impact@${t.ts}`, ts: t.ts, type: 'impact', title: 'Impact detected', detail: `The car reports: ${c.impact}.`, origin: 'cloud' });
+  }
+  const open = openDoors(c.doors);
+  if (!t.engineOn && open.length > 0) {
+    const list = open.join(', ');
+    out.push({
+      id: `door_open@${t.ts}`,
+      ts: t.ts,
+      type: 'alarm',
+      title: open.length === 1 ? `${list[0].toUpperCase()}${list.slice(1)} open` : 'Doors open',
+      detail: `Parked with the ${list} open.`,
+      origin: 'cloud',
+    });
+  }
+  return out;
 }
 
 function hasPoint(p: GeoPoint): boolean {
@@ -113,7 +156,7 @@ function hasPoint(p: GeoPoint): boolean {
 }
 
 export function eventToAlert(e: CarEvent): Alert {
-  return { id: e.id, ts: e.ts, type: e.type, title: e.title, location: e.location, origin: 'cloud' };
+  return { id: e.id, ts: e.ts, type: e.type, title: e.title, ...(e.detail ? { detail: e.detail } : {}), location: e.location, origin: 'cloud' };
 }
 
 /** Cloud events and computed alerts in one newest-first list. */

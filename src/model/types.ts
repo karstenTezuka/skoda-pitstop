@@ -37,6 +37,35 @@ export interface Telemetry {
   distanceSinceDtcClearKm: number | null;
   /** Device mobile signal, 0–5 bars if known. */
   signalBars: number | null;
+  /** Extra body/cabin readings that only in-built (eSIM) cars report; absent on dongle cars. */
+  cabin?: CabinStatus;
+}
+
+/** Open/closed state of each opening; null when the car doesn't report it. */
+export interface DoorStatus {
+  driver: boolean | null;
+  passenger: boolean | null;
+  rearLeft: boolean | null;
+  rearRight: boolean | null;
+  boot: boolean | null;
+  bonnet: boolean | null;
+}
+
+export interface CabinStatus {
+  doors: DoorStatus;
+  /** Outside air temperature, °C. */
+  ambientC: number | null;
+  /** AC target temperature, °C. */
+  acSetC: number | null;
+  acOn: boolean | null;
+  /** Fan level as the car reports it (0 = off). */
+  blower: number | null;
+  /** Gear the car reports (1–7), only meaningful while driving. */
+  gear: number | null;
+  /** 'normal' unless the car flags a theft. */
+  theft: string | null;
+  /** 'normal' unless the car flags an impact. */
+  impact: string | null;
 }
 
 /** A point in a time series, e.g. battery voltage history. */
@@ -68,6 +97,8 @@ export interface Trip {
   sharpTurns: number | null;
   start: Place;
   end: Place;
+  /** Personal/Business tag stored on the car's account, when the service keeps one. */
+  serverPurpose?: TripPurpose;
 }
 
 /** The owner's own label for a trip; untagged trips count as personal. */
@@ -102,6 +133,8 @@ export interface CarEvent {
   ts: number;
   type: CarEventType;
   title: string;
+  /** Extra line, e.g. "81 km/h in an 80 km/h zone". */
+  detail?: string;
   location?: GeoPoint;
 }
 
@@ -125,6 +158,8 @@ export interface VehicleProfile {
   pucExpiry: number | null;
   warrantyEnd: number | null;
   servicePlanEnd: number | null;
+  /** When the car's connected-services (eSIM) plan ends, epoch ms. */
+  connectivityEnd?: number | null;
 }
 
 export interface FuelFill {
@@ -157,7 +192,7 @@ export interface Expense {
   note?: string;
 }
 
-export type ReminderKind = 'insurance' | 'puc' | 'warranty' | 'service' | 'custom';
+export type ReminderKind = 'insurance' | 'puc' | 'warranty' | 'service' | 'connectivity' | 'custom';
 
 export interface Reminder {
   id: string;

@@ -5,14 +5,14 @@
  * Rules (ADR 0002): no automatic OTP-login retries; retry a data read at most
  * once after refreshing an expired token; surface rate limits to the caller.
  */
-import type { CarEvent, Telemetry, Trip, VehicleProfile } from '@/model/types';
+import type { CarEvent, GeoPoint, Telemetry, Trip, TripPurpose, VehicleProfile } from '@/model/types';
 
 import { BOOTSTRAP_TTL_MS, BRAND, CLIENT, HOSTS, MAX_TRIP_WINDOW_S, PROFILE_TTL_MS, type CloudKeys } from './config';
 import { desDecryptHex, desEncryptHex, isHex } from './des';
 import { recordResponse } from './diagnostics';
 import { CloudError } from './errors';
 import { requestEncrypted, requestJson, requestWithHeader, type HttpContext, type Json, type ResponseTap, type Transport } from './http';
-import { carIdFrom, mapEvents, mapLiveStatus, mapTelemetry, mapTrips, mapUserInfo, teleTokenFrom, type LiveStatus } from './mappers';
+import { carIdFrom, mapEvents, mapItinerary, mapLiveStatus, mapTelemetry, mapTrips, mapUserInfo, teleTokenFrom, type LiveStatus } from './mappers';
 import { emptySession, newDeviceId, type CloudSession, type SessionStore } from './session';
 
 export interface ClientDeps {
@@ -417,6 +417,10 @@ export class VwClient {
       });
       session.carId = carIdFrom(rc);
       if (!session.carId) throw new CloudError('unexpected', 'Could not find the car');
+      // eSIM cars carry their connected-services plan dates on the car record.
+      const firstCar = Array.isArray((rc as { cars?: unknown }).cars) ? ((rc as { cars: Json[] }).cars[0] ?? null) : null;
+      const planEnd = numField(firstCar?.esimSubscriptionEndDate);
+      if (planEnd && planEnd > 0) session.connectivityEnd = planEnd < 1e12 ? planEnd * 1000 : planEnd;
     }
     await this.persist();
     return { carId: session.carId, teleToken: session.teleToken };
@@ -525,6 +529,37 @@ export class VwClient {
   /** When the car was first connected, once the telematics service has said (null before that). */
   get connectedSince(): number | null {
     return this.session?.connectedSince ?? null;
+  }
+
+  /** When the eSIM connected-services plan ends (null for dongle cars or before the car is resolved). */
+  get connectivityEnd(): number | null {
+    return this.session?.connectivityEnd ?? null;
+  }
+
+  /** True when the car uses the in-built (eSIM) service, which records each trip's GPS path and tags. */
+  get isInbuilt(): boolean {
+    return this.session?.teleSource === 'inbuilt';
+  }
+
+  /** The recorded GPS path of one trip (eSIM cars only); [] when none or on dongle cars. */
+  async getTripPath(tripId: string): Promise<GeoPoint[]> {
+    const session = await this.getSession();
+    if (session.teleSource !== 'inbuilt') return [];
+    const body = await this.telematicsGet('tripDetail', () => `/api/v1/trip/${encodeURIComponent(tripId)}`);
+    return mapItinerary(body);
+  }
+
+  /** Saves a trip's Personal/Business tag on the car's account (eSIM cars only; a no-op elsewhere). */
+  async setTripTag(tripId: string, purpose: TripPurpose): Promise<void> {
+    const session = await this.getSession();
+    if (session.teleSource !== 'inbuilt') return;
+    const { teleToken } = await this.ensureTelematics();
+    await requestJson(this.http, 'tripTag', {
+      method: 'PUT',
+      url: `${HOSTS.inbuiltTelematics}/api/v1/trip/${encodeURIComponent(tripId)}/tag`,
+      token: teleToken,
+      body: JSON.stringify({ tag: purpose === 'business' ? 'Business' : 'Personal' }),
+    });
   }
 
   async getTelemetry(): Promise<Telemetry> {

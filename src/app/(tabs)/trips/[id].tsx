@@ -4,6 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { formatDate, formatDuration, formatKm, formatTime } from '@/domain/format';
 import { tripCostPaise, tripFuelL, tripKmPerL } from '@/domain/fuel';
 import { formatPaise } from '@/domain/money';
+import { vwClient } from '@/cloud/provider';
 import { lengthMismatch } from '@/domain/route';
 import { purposeOf, routeLabel, tripEvents } from '@/domain/trips';
 import { useCar } from '@/hub/car-store';
@@ -88,18 +89,24 @@ export default function TripDetailScreen() {
               { value: 'business', label: 'Business' },
             ]}
             value={purposeOf(trip, purposes)}
-            onChange={(v) => setTripPurpose(trip.id, v)}
+            onChange={(v) => {
+              setTripPurpose(trip.id, v);
+              // Mirror the tag to the car's account so the MySkoda app shows the same; the local tag stands if this fails.
+              if (trip.source === 'cloud') vwClient().setTripTag(trip.id, v).catch(() => {});
+            }}
           />
         </View>
       </Section>
 
       {!privacy ? (
         <View style={styles.mapBlock}>
-          <TripMap start={trip.start} end={trip.end} pins={pins} route={route?.kind === 'road' ? route.points : undefined} />
+          <TripMap start={trip.start} end={trip.end} pins={pins} route={route && route.kind !== 'straight' ? route.points : undefined} />
           <AppText variant="footnote" color="secondaryLabel" style={styles.mapNote}>
             {routeLoading
-              ? 'Finding the road route…'
-              : route?.kind === 'road'
+              ? 'Finding the route…'
+              : route?.kind === 'gps'
+                ? `The route your car recorded (${formatKm(route.distanceKm, 1)} km of GPS track).`
+                : route?.kind === 'road'
                 ? `Road route estimated by Apple Maps (est.): ${formatKm(route.distanceKm, 1)} km${
                     lengthMismatch(route.distanceKm, trip.distanceKm) <= 0.1 ? ', close to the ' : ' vs '
                   }${formatKm(trip.distanceKm, 1)} km your car logged. Skoda records only where trips start and end.`

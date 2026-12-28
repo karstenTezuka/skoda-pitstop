@@ -56,4 +56,9 @@ export const MIGRATIONS: string[] = [
     json TEXT NOT NULL
   );
   `,
+  // 3 -> 4: event detail line (e.g. speed vs limit) and the trip's Personal/Business tag from the service.
+  `
+  ALTER TABLE events ADD COLUMN detail TEXT;
+  ALTER TABLE trips ADD COLUMN server_purpose TEXT;
+  `,
 ];

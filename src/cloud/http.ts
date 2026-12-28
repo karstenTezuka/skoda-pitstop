@@ -3,7 +3,7 @@ import { desDecryptHex, desEncryptHex, isHex } from './des';
 import { CloudError } from './errors';
 
 export interface HttpRequest {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PUT';
   url: string;
   body?: string;
   /** Bearer token (without the "Bearer " prefix). */

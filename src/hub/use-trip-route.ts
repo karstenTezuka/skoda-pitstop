@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react';
 
+import { vwClient } from '@/cloud/provider';
 import { loadTripRoute, saveTripRoute } from '@/db/database';
+import { distanceKm } from '@/domain/fences';
 import { pickRoute, simplify, straightRoute, type TripRoute } from '@/domain/route';
-import type { Trip } from '@/model/types';
+import type { GeoPoint, Trip } from '@/model/types';
 
 import { drivingRoutes, isAvailable } from '../../modules/route-directions';
+
+/** Length of a recorded path, km. */
+function pathKm(points: GeoPoint[]): number {
+  let km = 0;
+  for (let i = 1; i < points.length; i++) km += distanceKm(points[i - 1], points[i]);
+  return km;
+}
 
 function known(p: { lat: number; lon: number }): boolean {
   return p.lat !== 0 || p.lon !== 0;
@@ -27,9 +36,26 @@ export function useTripRoute(trip: Trip | undefined, enabled: boolean): { route:
     let cancelled = false;
     (async () => {
       const cached = await loadTripRoute(trip.id).catch(() => null);
-      if (cached) {
+      // A cached recorded path is final; a cached Apple estimate is replaced once the car's own path is available.
+      if (cached && (cached.kind === 'gps' || trip.source !== 'cloud' || !vwClient().isInbuilt)) {
         if (!cancelled) setResult({ tripId: trip.id, route: cached });
         return;
+      }
+      // eSIM cars record the actual GPS path of each trip: use it instead of an estimate.
+      if (trip.source === 'cloud' && vwClient().isInbuilt) {
+        const path = await vwClient()
+          .getTripPath(trip.id)
+          .catch(() => [] as GeoPoint[]);
+        if (path.length >= 2) {
+          const recorded: TripRoute = { tripId: trip.id, kind: 'gps', points: simplify(path), distanceKm: pathKm(path), fetchedTs: Date.now() };
+          await saveTripRoute(recorded).catch(() => {});
+          if (!cancelled) setResult({ tripId: trip.id, route: recorded });
+          return;
+        }
+        if (cached) {
+          if (!cancelled) setResult({ tripId: trip.id, route: cached });
+          return;
+        }
       }
       const options = isAvailable() ? await drivingRoutes(trip.start, trip.end) : null;
       const best = pickRoute(

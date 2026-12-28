@@ -3,7 +3,7 @@
  * units marked "unverified" are confirmed against a real account in M1 (plan §2, C1).
  * Readers are forgiving about missing fields; a wrong overall shape throws CloudError('unexpected').
  */
-import type { CarEvent, CarEventType, GeoPoint, Parking, Telemetry, Trip, VehicleProfile } from '@/model/types';
+import type { CabinStatus, CarEvent, CarEventType, GeoPoint, Parking, Telemetry, Trip, TripPurpose, VehicleProfile } from '@/model/types';
 
 import { parseEngine, parseTransmission } from '@/domain/vehicle';
 
@@ -95,7 +95,8 @@ export function mapTelemetry(body: Json, fetchedAt: number): Telemetry {
   };
   const device = obj(arr(body.devices)[0]);
   const engine = str(t.engine);
-  const signal = num(device?.netSignal);
+  // Dongle cars report signal per device; in-built (eSIM) cars send `devices: null` and a top-level netSignal.
+  const signal = num(device?.netSignal) ?? num(body.netSignal);
   return {
     ts: toMs(t.timestamp) ?? toMs(body.timestamp) ?? fetchedAt,
     source: 'cloud',
@@ -112,6 +113,42 @@ export function mapTelemetry(body: Json, fetchedAt: number): Telemetry {
     distanceWithMilKm: n('DistanceWithMIL'),
     distanceSinceDtcClearKm: n('DistanceSinceDTCClear'),
     signalBars: toBars(signal),
+    ...cabinOf(t, n),
+  };
+}
+
+/**
+ * Doors, climate, gear and the theft/impact flags. Only in-built (eSIM) cars send these; dongle cars
+ * don't, so `cabin` is left out entirely when none of them are present.
+ * Door fields: 0 = closed, 1 = open (unverified beyond "all 0 while parked and locked").
+ */
+function cabinOf(t: Json, n: (k: string) => number | null): { cabin?: CabinStatus } {
+  const has = ['DoorStatusDriver', 'AmbientTemp', 'ACsetTemp', 'Stolenvehicle', 'ImpactStatus', 'GearPosition'].some((k) => k in t);
+  if (!has) return {};
+  const open = (k: string): boolean | null => {
+    const v = n(k);
+    return v == null ? null : v !== 0;
+  };
+  const flag = (k: string): string | null => str(valueOf(t[k]))?.toLowerCase() ?? null;
+  const ac = n('AcStatus');
+  return {
+    cabin: {
+      doors: {
+        driver: open('DoorStatusDriver'),
+        passenger: open('DoorStatusPassanger'),
+        rearLeft: open('DoorStatusDriverRear'),
+        rearRight: open('DoorStatusPassangerRear'),
+        boot: open('DoorStatusTrunk'),
+        bonnet: open('DoorStatusBonnet'),
+      },
+      ambientC: n('AmbientTemp'),
+      acSetC: n('ACsetTemp'),
+      acOn: ac == null ? null : ac !== 0,
+      blower: n('BlowerSpeed'),
+      gear: n('GearPosition'),
+      theft: flag('Stolenvehicle'),
+      impact: flag('ImpactStatus'),
+    },
   };
 }
 
@@ -221,6 +258,7 @@ export function mapTrips(body: Json, inbuilt = false): Trip[] {
       ...eventCounts(obj(t.eventCount)),
       start: start ?? { lat: 0, lon: 0 },
       end: end ?? { lat: 0, lon: 0 },
+      ...purposeFromTags(t.tags),
     });
   }
   return out.sort((a, b) => a.startTs - b.startTs);
@@ -230,6 +268,33 @@ export function mapTrips(body: Json, inbuilt = false): Trip[] {
  * Trip `eventCount` keys aren't documented ("sudden brake" is the only one seen so far),
  * so match them loosely. Kinds the response doesn't mention stay null (unknown).
  */
+/** The eSIM service tags each trip "Personal" or "Business"; anything else is left unset. */
+function purposeFromTags(tags: unknown): { serverPurpose?: TripPurpose } {
+  const list = arr(tags).map((x) => str(x)?.toLowerCase());
+  if (list.includes('business')) return { serverPurpose: 'business' };
+  if (list.includes('personal')) return { serverPurpose: 'personal' };
+  return {};
+}
+
+/**
+ * A trip's recorded GPS path, from GET /trip/{id} on the eSIM service. `itinerary` is a list of
+ * segments, each with parallel latitude/longitude arrays. Empty when the trip has no path.
+ */
+export function mapItinerary(body: Json): GeoPoint[] {
+  const out: GeoPoint[] = [];
+  for (const raw of arr(body.itinerary)) {
+    const seg = obj(raw);
+    const lats = arr(seg?.latitude);
+    const lons = arr(seg?.longitude);
+    for (let i = 0; i < Math.min(lats.length, lons.length); i++) {
+      const lat = num(lats[i]);
+      const lon = num(lons[i]);
+      if (lat != null && lon != null && (lat !== 0 || lon !== 0)) out.push({ lat, lon });
+    }
+  }
+  return out;
+}
+
 export function eventCounts(counts: Json | null): Pick<Trip, 'suddenBrakes' | 'suddenAccels' | 'speedings' | 'sharpTurns'> {
   const out = { suddenBrakes: 0, suddenAccels: null as number | null, speedings: null as number | null, sharpTurns: null as number | null };
   for (const [key, raw] of Object.entries(counts ?? {})) {
@@ -309,7 +374,12 @@ export function mapEvents(body: Json): CarEvent[] {
       const hit = matchEvent(name) ?? matchEvent(kind);
       if (hit) ({ type, title } = hit);
     }
-    out.push({ id: str(e.id) ?? `e${ts}`, ts, type, title, location: point(e.location) });
+    // Speed-limit events carry the speed driven and the road's limit.
+    const actual = num(e.actualSpeed);
+    const limit = num(e.speedLimit);
+    const detail =
+      actual != null && limit != null ? `${Math.round(actual)} km/h in a ${Math.round(limit)} km/h zone` : undefined;
+    out.push({ id: str(e.id) ?? `e${ts}`, ts, type, title, ...(detail ? { detail } : {}), location: point(e.location) });
   }
   return out.sort((a, b) => b.ts - a.ts);
 }

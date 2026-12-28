@@ -38,6 +38,7 @@ const REMINDER_COPY: Record<ReminderKind, { verb: (title: string) => string; tip
   puc: { verb: () => 'PUC expires', tip: 'Get the emission test done before then to avoid a fine.' },
   warranty: { verb: () => 'Warranty ends', tip: 'Book any warranty repairs before it ends.' },
   service: { verb: () => 'Service due', tip: 'Book a slot with your workshop.' },
+  connectivity: { verb: () => 'Connected services plan ends', tip: 'Renew it in the MySkoda app to keep live car data.' },
   custom: { verb: (title) => `${title} due`, tip: 'Open Pitstop to mark it done.' },
 };
 

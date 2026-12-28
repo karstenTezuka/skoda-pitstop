@@ -35,6 +35,7 @@ const REMINDER_ICON: Record<ReminderKind, { icon: IconName; color: ColorName }> 
   puc: { icon: 'aqi.medium', color: 'green' },
   warranty: { icon: 'seal.fill', color: 'blue' },
   service: { icon: 'wrench.and.screwdriver.fill', color: 'orange' },
+  connectivity: { icon: 'antenna.radiowaves.left.and.right', color: 'teal' },
   custom: { icon: 'bell.fill', color: 'purple' },
 };
 

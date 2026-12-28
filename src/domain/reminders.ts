@@ -83,6 +83,9 @@ export function buildReminders(i: ReminderInputs): Reminder[] {
     if (i.profile.insuranceExpiry) list.push({ id: 'insurance', kind: 'insurance', title: 'Insurance renewal', dueTs: i.profile.insuranceExpiry, source });
     if (i.profile.pucExpiry) list.push({ id: 'puc', kind: 'puc', title: 'PUC certificate', dueTs: i.profile.pucExpiry, source });
     if (i.profile.warrantyEnd) list.push({ id: 'warranty', kind: 'warranty', title: 'Warranty ends', dueTs: i.profile.warrantyEnd, source });
+    if (i.profile.connectivityEnd) {
+      list.push({ id: 'connectivity', kind: 'connectivity', title: 'Connected services plan', dueTs: i.profile.connectivityEnd, source });
+    }
   }
   const service = nextService(i.odometerKm, i.serviceIntervalKm, i.serviceIntervalMonths, i.lastServiceKm, i.lastServiceTs);
   if (service) list.push({ id: 'service', kind: 'service', title: 'Periodic service', ...service, source: 'derived' });

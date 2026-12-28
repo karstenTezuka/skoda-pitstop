@@ -30,6 +30,7 @@ export interface TripRow {
   end_lat: number;
   end_lon: number;
   end_label: string | null;
+  server_purpose: string | null;
 }
 
 export interface EventRow {
@@ -39,6 +40,7 @@ export interface EventRow {
   title: string;
   lat: number | null;
   lon: number | null;
+  detail: string | null;
 }
 
 export function tripToRow(t: Trip): TripRow {
@@ -67,6 +69,7 @@ export function tripToRow(t: Trip): TripRow {
     end_lat: t.end.lat,
     end_lon: t.end.lon,
     end_label: t.end.label ?? null,
+    server_purpose: t.serverPurpose ?? null,
   };
 }
 
@@ -99,6 +102,8 @@ export function rowToTrip(r: TripRow): Trip {
     sharpTurns: r.sharp_turns ?? null,
     start: place(r.start_lat, r.start_lon, r.start_label),
     end: place(r.end_lat, r.end_lon, r.end_label),
+    // Rows written before migration 4 read back as undefined.
+    ...(r.server_purpose === 'personal' || r.server_purpose === 'business' ? { serverPurpose: r.server_purpose } : {}),
   };
 }
 
@@ -110,12 +115,14 @@ export function eventToRow(e: CarEvent): EventRow {
     title: e.title,
     lat: e.location?.lat ?? null,
     lon: e.location?.lon ?? null,
+    detail: e.detail ?? null,
   };
 }
 
 export function rowToEvent(r: EventRow): CarEvent {
   const e: CarEvent = { id: r.id, ts: r.ts, type: r.type as CarEventType, title: r.title };
   if (r.lat != null && r.lon != null) e.location = { lat: r.lat, lon: r.lon };
+  if (r.detail) e.detail = r.detail;
   return e;
 }
 
@@ -145,6 +152,7 @@ export const TRIP_COLUMNS: (keyof TripRow)[] = [
   'end_lat',
   'end_lon',
   'end_label',
+  'server_purpose',
 ];
 
-export const EVENT_COLUMNS: (keyof EventRow)[] = ['id', 'ts', 'type', 'title', 'lat', 'lon'];
+export const EVENT_COLUMNS: (keyof EventRow)[] = ['id', 'ts', 'type', 'title', 'lat', 'lon', 'detail'];

@@ -3,8 +3,20 @@ import { estimateGear, type GearEstimate } from '@/domain/gear';
 import { vehicleInfo } from '@/domain/vehicle';
 import { warningLamps, type WarningLamp } from '@/domain/warnings';
 
+import type { Telemetry } from '@/model/types';
+
 import { useCar } from './car-store';
 import { useFuel, useNow, useTelemetry } from './hooks';
+
+/**
+ * The gear the car itself reports (eSIM cars), used over the speed ÷ rpm estimate while moving.
+ * Only trusted as 1–7 while the car is moving; standing still, it may mean P/N.
+ */
+function reportedGear(t: Telemetry): GearEstimate {
+  const g = t.cabin?.gear;
+  if (g == null || !Number.isInteger(g) || g < 1 || g > 7) return null;
+  return (t.speedKmh ?? 0) > 3 ? g : null;
+}
 
 export interface DrivingNowData {
   speedKmh: number | null;
@@ -43,7 +55,7 @@ export function useDrivingNow(): DrivingNowData | null {
     coolantC: telemetry.coolantC,
     fuelPct,
     rangeKm: fuel?.rangeKm ?? null,
-    gear: telemetry.engineOn ? estimateGear(telemetry.speedKmh, telemetry.rpm, vehicle.gearRatios) : null,
+    gear: telemetry.engineOn ? reportedGear(telemetry) ?? estimateGear(telemetry.speedKmh, telemetry.rpm, vehicle.gearRatios) : null,
     redlineRpm: vehicle.redlineRpm,
     lamps: warningLamps({ ...telemetry, fuelPct }),
     driveElapsedMs: drive ? Math.max(0, now - drive.startedTs) : null,
