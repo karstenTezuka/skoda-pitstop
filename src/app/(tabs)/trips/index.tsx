@@ -2,22 +2,19 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { formatDayHeading, formatDuration, formatKm, formatTime } from '@/domain/format';
-import { aggregateKmPerL, tripCostPaise, tripKmPerL } from '@/domain/fuel';
-import { buildJournal, daySummary, type JournalFilter, type JournalItem } from '@/domain/journal';
+import { formatDayHeading, formatDuration, formatKm } from '@/domain/format';
+import { aggregateKmPerL, tripKmPerL } from '@/domain/fuel';
+import { buildJournal, daySummary, type JournalFilter } from '@/domain/journal';
 import { formatPaise } from '@/domain/money';
-import { noteFor } from '@/domain/parking';
-import { purposeOf, routeLabel, startOfDay, startOfMonth, startOfWeek, summarizeTrips, tripsBetween, type TripFilter } from '@/domain/trips';
+import { routeLabel, startOfDay, startOfMonth, startOfWeek, summarizeTrips, tripsBetween, type TripFilter } from '@/domain/trips';
 import { useCar } from '@/hub/car-store';
 import { useFilteredTrips, useNow, useParkingHistory } from '@/hub/hooks';
-import { useLog } from '@/hub/log-store';
 import { useSettings } from '@/hub/settings-store';
 import { useAlerts } from '@/hub/use-alerts';
 import type { Trip } from '@/model/types';
 import { Icon } from '@/ui/icon';
-import { EVENT_META } from '@/ui/event-meta';
-import { ChipBar, DayHeader, pick, StoryCard, TimelineItem } from '@/ui/journal';
-import { openPlace } from '@/ui/maps';
+import { ChipBar, DayHeader, pick, StoryCard } from '@/ui/journal';
+import { JournalEntry } from '@/ui/journal-entry';
 import { Metric } from '@/ui/metric';
 import { RangeCalendar, type DateRange } from '@/ui/range-calendar';
 import { EmptyState, Screen } from '@/ui/screen';
@@ -78,8 +75,6 @@ export default function JournalScreen() {
   const trips = useFilteredTrips();
   const spots = useParkingHistory();
   const alerts = useAlerts();
-  const purposes = useLog((s) => s.tripPurposes);
-  const notes = useLog((s) => s.parkingNotes);
   const purpose = useSettings((s) => s.tripFilter);
   const updateSettings = useSettings((s) => s.update);
   const status = useCar((s) => s.status);
@@ -130,67 +125,6 @@ export default function JournalScreen() {
   const costPerKm = kmPerL ? pricePaise / kmPerL : null;
   const events = totals.suddenBrakes + totals.suddenAccels + totals.speedings + totals.sharpTurns;
   const showHighlights = (filter === 'all' || filter === 'trips') && longest != null;
-
-  function tripItem(t: Trip, last: boolean) {
-    const cost = tripCostPaise(t, tankL, pricePaise);
-    return (
-      <TimelineItem
-        key={`trip:${t.id}`}
-        icon="car.fill"
-        tone="blue"
-        title={routeLabel(t, privacy)}
-        meta={[formatTime(t.startTs), formatDuration(t.drivingS + t.idleS), t.driverScore != null ? `score ${t.driverScore}` : null, cost != null ? formatPaise(cost) : null]
-          .filter(Boolean)
-          .join(' · ')}
-        value={`${formatKm(t.distanceKm, 1)} km`}
-        tag={purpose === 'all' && purposeOf(t, purposes) === 'business' ? 'Business' : undefined}
-        last={last}
-        onPress={() => router.push(`/trips/${t.id}`)}
-      />
-    );
-  }
-
-  function itemFor(item: JournalItem, last: boolean) {
-    if (item.kind === 'trip') return tripItem(item.trip, last);
-    if (item.kind === 'parking') {
-      const s = item.spot;
-      const label = privacy ? 'Parked spot' : (s.location.label ?? `${s.location.lat.toFixed(4)}, ${s.location.lon.toFixed(4)}`);
-      const stay = s.until != null ? `for ${formatDuration(Math.max(0, (s.until - s.since) / 1000))}` : 'now';
-      const note = noteFor(s, notes);
-      return (
-        <TimelineItem
-          key={item.id}
-          icon="parkingsign.circle.fill"
-          tone="gray"
-          title={`Parked · ${label}`}
-          meta={[formatTime(s.since), stay, note].filter(Boolean).join(' · ')}
-          last={last}
-          onPress={privacy ? undefined : () => openPlace(s.location)}
-        />
-      );
-    }
-    const a = item.alert;
-    const meta = EVENT_META[a.type];
-    const opens = Boolean(a.tripId || (a.location && !privacy));
-    return (
-      <TimelineItem
-        key={item.id}
-        icon={meta.icon}
-        tone={meta.color}
-        title={a.title}
-        meta={[formatTime(a.ts), a.detail].filter(Boolean).join(' · ')}
-        last={last}
-        onPress={
-          opens
-            ? () => {
-                if (a.tripId) router.push(`/trips/${a.tripId}`);
-                else if (a.location) openPlace(a.location);
-              }
-            : undefined
-        }
-      />
-    );
-  }
 
   const emptyTitle = filter === 'all' ? 'Nothing in this period' : `No ${filter} in this period`;
 
@@ -306,7 +240,9 @@ export default function JournalScreen() {
         days.map((day) => (
           <View key={day.dayTs}>
             <DayHeader title={formatDayHeading(day.dayTs, now)} summary={daySummary(day)} />
-            {day.items.map((item, i) => itemFor(item, i === day.items.length - 1))}
+            {day.items.map((item, i) => (
+              <JournalEntry key={item.id} item={item} last={i === day.items.length - 1} />
+            ))}
           </View>
         ))
       )}

@@ -3,9 +3,14 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
+import { buildJournal } from '@/domain/journal';
+import { useAlerts } from '@/hub/use-alerts';
+import { StoryCard } from '@/ui/journal';
+import { JournalEntry } from '@/ui/journal-entry';
+
 import { openDoors } from '@/domain/alerts';
 import { batteryStatus } from '@/domain/battery';
-import { formatAge, formatKm, formatSince } from '@/domain/format';
+import { formatAge, formatDuration, formatKm, formatSince } from '@/domain/format';
 import { describeDue } from '@/domain/reminders';
 import { startOfDay, startOfWeek, summarizeTrips, tripsBetween, weekDailyDistance } from '@/domain/trips';
 import { useCar } from '@/hub/car-store';
@@ -27,7 +32,7 @@ import { Pill } from '@/ui/pill';
 import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
 import { LoadingState, SyncBanner } from '@/ui/status';
 import { AppText } from '@/ui/text';
-import { severityColor, spacing, useTheme } from '@/ui/theme';
+import { SERIF, severityColor, spacing, useTheme } from '@/ui/theme';
 
 const WEEKDAY = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -61,6 +66,7 @@ export default function CarScreen() {
   const reminders = useReminders(now);
   const refuels = useUnloggedRefuels(now);
   const spots = useParkingHistory();
+  const alerts = useAlerts();
   const notes = useLog((s) => s.parkingNotes);
   // Only what the header needs from the live feed, so per-second ticks don't re-render the screen.
   const live = useCar(
@@ -78,8 +84,16 @@ export default function CarScreen() {
       // Monday to Sunday, like the totals above the bars.
       daily: weekDailyDistance(snapshot.trips, now),
       today: startOfDay(now),
+      todaySummary: summarizeTrips(tripsBetween(snapshot.trips, startOfDay(now), now + 1)),
     };
   }, [snapshot, now]);
+
+  // The latest three things that happened, from the same feed as the Journal tab.
+  const latest = useMemo(() => {
+    if (!snapshot) return [];
+    const items = buildJournal({ trips: snapshot.trips, spots, alerts, from: 0, to: now + 1, filter: 'all' });
+    return items.flatMap((d) => d.items).slice(0, 3);
+  }, [snapshot, spots, alerts, now]);
 
   if (!snapshot) {
     return (
@@ -125,6 +139,31 @@ export default function CarScreen() {
           {hasReading && live.minute != null ? `Updated ${formatAge(Math.min(live.minute * 60_000, now), now)}` : 'No reading from the car yet'}
         </AppText>
       </View>
+
+      {hasReading ? (
+        <AppText variant="title3" style={styles.sentence}>
+          {live.engineOn
+            ? 'Driving now.'
+            : parking
+              ? `Parked${privacy ? '' : parking.location.label ? ` at ${parking.location.label}` : ''} for ${formatSince(parking.since, now)}.`
+              : 'Parked.'}
+        </AppText>
+      ) : null}
+
+      {week ? (
+        <StoryCard
+          eyebrow="Today so far"
+          title={week.todaySummary.count > 0 ? `${formatKm(week.todaySummary.distanceKm, 1)} km in ${week.todaySummary.count} ${week.todaySummary.count === 1 ? 'trip' : 'trips'}` : 'No drives yet today'}
+          lines={
+            week.todaySummary.count > 0
+              ? [`${formatDuration(week.todaySummary.drivingS + week.todaySummary.idleS)} on the road${week.todaySummary.avgScore != null ? ` · score ${Math.round(week.todaySummary.avgScore)}` : ''}`]
+              : fuel
+                ? [`${Math.round(fuel.pct)}% fuel, about ${formatKm(fuel.rangeKm)} km of range`]
+                : undefined
+          }
+          onPress={() => router.navigate('/trips')}
+        />
+      ) : null}
 
       {live.engineOn ? <DrivingNow /> : null}
 
@@ -180,6 +219,19 @@ export default function CarScreen() {
             what you paid to track costs.
           </AppText>
         </Card>
+      ) : null}
+
+      {latest.length > 0 ? (
+        <View>
+          {latest.map((item, i) => (
+            <JournalEntry key={item.id} item={item} last={i === latest.length - 1} />
+          ))}
+          <Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.navigate('/trips')} style={styles.seeAll}>
+            <AppText variant="subhead" weight="600" color="blue">
+              See all in Journal
+            </AppText>
+          </Pressable>
+        </View>
       ) : null}
 
       <Grid>
@@ -365,6 +417,14 @@ function DrivingNow() {
 }
 
 const styles = StyleSheet.create({
+  sentence: {
+    fontFamily: SERIF,
+  },
+  seeAll: {
+    alignSelf: 'flex-start',
+    paddingLeft: 46,
+    paddingVertical: spacing.xs,
+  },
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
