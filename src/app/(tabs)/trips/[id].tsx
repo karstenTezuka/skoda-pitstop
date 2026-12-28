@@ -42,6 +42,11 @@ export default function TripDetailScreen() {
   const purposes = useLog((s) => s.tripPurposes);
   const setTripPurpose = useLog((s) => s.setTripPurpose);
   const { route, loading: routeLoading } = useTripRoute(trip, !privacy);
+  // When the trip has no start or end point, the recorded GPS path still knows where it began and ended.
+  const gps = route?.kind === 'gps' ? route.points : null;
+  const hasPoint = (p: { lat: number; lon: number }) => p.lat !== 0 || p.lon !== 0;
+  const mapStart = trip && !hasPoint(trip.start) && gps ? gps[0] : trip?.start;
+  const mapEnd = trip && !hasPoint(trip.end) && gps ? gps[gps.length - 1] : trip?.end;
 
   if (!trip) {
     return (
@@ -100,7 +105,12 @@ export default function TripDetailScreen() {
 
       {!privacy ? (
         <View style={styles.mapBlock}>
-          <TripMap start={trip.start} end={trip.end} pins={pins} route={route && route.kind !== 'straight' ? route.points : undefined} />
+          <TripMap
+            start={mapStart ?? trip.start}
+            end={mapEnd ?? trip.end}
+            pins={pins}
+            route={route && route.kind !== 'straight' ? route.points : undefined}
+          />
           <AppText variant="footnote" color="secondaryLabel" style={styles.mapNote}>
             {routeLoading
               ? 'Finding the route…'

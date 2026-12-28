@@ -29,7 +29,9 @@ export function useTripRoute(trip: Trip | undefined, enabled: boolean): { route:
   // Results are keyed by trip id, so switching trips never shows the previous route.
   const [result, setResult] = useState<{ tripId: string; route: TripRoute } | null>(null);
   const tripId = trip?.id;
-  const wanted = Boolean(trip && enabled && known(trip.start) && known(trip.end));
+  // eSIM trips can miss a start or end point but still carry a recorded GPS path, so try those too.
+  const recordable = Boolean(trip && trip.source === 'cloud' && vwClient().isInbuilt);
+  const wanted = Boolean(trip && enabled && ((known(trip.start) && known(trip.end)) || recordable));
 
   useEffect(() => {
     if (!trip || !wanted) return;
@@ -56,6 +58,11 @@ export function useTripRoute(trip: Trip | undefined, enabled: boolean): { route:
           if (!cancelled) setResult({ tripId: trip.id, route: cached });
           return;
         }
+      }
+      // An Apple estimate needs both ends; without them there's nothing to draw.
+      if (!known(trip.start) || !known(trip.end)) {
+        if (!cancelled) setResult({ tripId: trip.id, route: straightRoute(trip.id, trip.end, trip.end, Date.now()) });
+        return;
       }
       const options = isAvailable() ? await drivingRoutes(trip.start, trip.end) : null;
       const best = pickRoute(

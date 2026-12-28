@@ -247,8 +247,9 @@ export function mapTrips(body: Json, inbuilt = false): Trip[] {
       endTs,
       distanceKm,
       driverScore: num(t.driverScore),
-      maxSpeedKmh: num(t.maxSpeed) ?? 0,
-      avgSpeedKmh: num(t.speed) ?? 0,
+      // The eSIM service sends speeds with many decimals; whole km/h is what's shown and stored.
+      maxSpeedKmh: Math.round(num(t.maxSpeed) ?? 0),
+      avgSpeedKmh: Math.round(num(t.speed) ?? 0),
       idleS,
       drivingS,
       startOdometerKm: startOdo,
