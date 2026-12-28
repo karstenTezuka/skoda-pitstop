@@ -1,6 +1,6 @@
 /** SQLite schema and migrations. Each step runs once; user_version tracks progress. */
 
-export const LATEST_VERSION = 4;
+export const LATEST_VERSION = 5;
 
 /** Ordered DDL; index i upgrades from version i to i+1. */
 export const MIGRATIONS: string[] = [
@@ -60,5 +60,10 @@ export const MIGRATIONS: string[] = [
   `
   ALTER TABLE events ADD COLUMN detail TEXT;
   ALTER TABLE trips ADD COLUMN server_purpose TEXT;
+  `,
+  // 4 -> 5: early eSIM syncs stored events stamped with the query time (not the event's own time) and
+  // without detail, so they show as duplicate "today" alerts. Drop them; the next sync re-fetches 30 days.
+  `
+  DELETE FROM events;
   `,
 ];
