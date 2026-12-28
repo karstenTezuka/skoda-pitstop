@@ -67,18 +67,18 @@ export default function GarageScreen() {
     const list = trips ?? [];
     if (list.length === 0) return Alert.alert('No trips yet', 'Trips appear after your car syncs.');
     Share.share({
-      title: 'Pitstop trips',
+      title: 'Skoda Pitstop trips',
       message: tripsCsv(list, purposes, (t) => tripCostPaise(t, settings.tankL, settings.fuelPricePaise)),
     });
   }
 
   function exportLogbook() {
     if (fills.length + expenses.length === 0) return Alert.alert('Logbook is empty', 'Add a fill-up or expense first.');
-    Share.share({ title: 'Pitstop logbook', message: logbookCsv(fills, expenses) });
+    Share.share({ title: 'Skoda Pitstop logbook', message: logbookCsv(fills, expenses) });
   }
 
   function signOut() {
-    Alert.alert('Sign out of MySkoda?', 'Pitstop will show the sign-in screen. Your car history, logbook and settings stay on this phone for when you sign in again.', [
+    Alert.alert('Sign out of MySkoda?', 'Skoda Pitstop will show the sign-in screen. Your car history, logbook and settings stay on this phone for when you sign in again.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -225,7 +225,7 @@ export default function GarageScreen() {
               value={settings.notificationsEnabled}
               onValueChange={async (v) => {
                 if (v && !(await ensurePermission())) {
-                  Alert.alert('Notifications are off', 'Enable notifications for Pitstop in iOS Settings to get reminders.');
+                  Alert.alert('Notifications are off', 'Enable notifications for Skoda Pitstop in iOS Settings to get reminders.');
                   return;
                 }
                 settings.update({ notificationsEnabled: v });
@@ -289,7 +289,7 @@ export default function GarageScreen() {
       </Section>
 
       <AppText variant="footnote" color="secondaryLabel" align="center">
-        Pitstop {Constants.expoConfig?.version ?? ''} · Not affiliated with Skoda
+        Skoda Pitstop {Constants.expoConfig?.version ?? ''} · Not affiliated with Skoda
       </AppText>
     </Screen>
   );

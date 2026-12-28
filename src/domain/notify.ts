@@ -39,7 +39,7 @@ const REMINDER_COPY: Record<ReminderKind, { verb: (title: string) => string; tip
   warranty: { verb: () => 'Warranty ends', tip: 'Book any warranty repairs before it ends.' },
   service: { verb: () => 'Service due', tip: 'Book a slot with your workshop.' },
   connectivity: { verb: () => 'Connected services plan ends', tip: 'Renew it in the MySkoda app to keep live car data.' },
-  custom: { verb: (title) => `${title} due`, tip: 'Open Pitstop to mark it done.' },
+  custom: { verb: (title) => `${title} due`, tip: 'Open Skoda Pitstop to mark it done.' },
 };
 
 const dueFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });

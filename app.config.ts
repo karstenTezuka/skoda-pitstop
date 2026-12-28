@@ -18,7 +18,7 @@ const easProjectId = process.env.EAS_PROJECT_ID || process.env.EAS_BUILD_PROJECT
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: 'Pitstop',
+  name: 'Skoda Pitstop',
   slug: 'pitstop',
   version: '1.0.0',
   orientation: 'portrait',

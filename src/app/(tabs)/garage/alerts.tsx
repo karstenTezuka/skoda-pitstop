@@ -19,7 +19,7 @@ const GROUPS: { header: string; footer?: string; types: CarEventType[] }[] = [
   { header: 'Car health', types: ['low_fuel', 'low_battery', 'maintenance', 'insurance'] },
   {
     header: 'Driving',
-    footer: 'Speeding over your limit and long idling are also worked out by Pitstop from each trip.',
+    footer: 'Speeding over your limit and long idling are also worked out by Skoda Pitstop from each trip.',
     types: ['speeding', 'sudden_brake', 'sudden_accel', 'sharp_turn', 'idle'],
   },
   { header: 'Trips', types: ['engine_on', 'engine_off'] },
@@ -34,7 +34,7 @@ export default function AlertSettingsScreen() {
   function editLimit() {
     promptText({
       title: 'Speed limit',
-      message: 'Pitstop alerts you when a trip goes faster than this (30–200 km/h).',
+      message: 'Skoda Pitstop alerts you when a trip goes faster than this (30–200 km/h).',
       defaultValue: String(speedLimitKmh),
       keyboardType: 'number-pad',
       onSubmit: (text) => {
@@ -47,9 +47,9 @@ export default function AlertSettingsScreen() {
 
   async function sendTest() {
     if (await sendTestNotification(testAlertNotification(), 10)) {
-      Dialog.alert('Test on its way', 'It arrives in 10 seconds. Close Pitstop or lock your phone now to check it shows while the app is closed.');
+      Dialog.alert('Test on its way', 'It arrives in 10 seconds. Close Skoda Pitstop or lock your phone now to check it shows while the app is closed.');
     } else {
-      Dialog.alert('Notifications are blocked', 'Allow notifications for Pitstop in Settings to get car alerts and reminders.', [
+      Dialog.alert('Notifications are blocked', 'Allow notifications for Skoda Pitstop in Settings to get car alerts and reminders.', [
         { text: 'Not now', style: 'cancel' },
         { text: 'Open Settings', onPress: () => Linking.openSettings() },
       ]);

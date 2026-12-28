@@ -109,6 +109,37 @@ export function computedAlerts({ trips, telemetry, speedLimitKmh }: ComputeInput
   return out.sort((a, b) => b.ts - a.ts);
 }
 
+/** A run of same-type alerts close together, shown as one row. */
+export interface AlertRun {
+  id: string;
+  type: CarEventType;
+  /** Newest first, as in the feed. */
+  alerts: Alert[];
+  firstTs: number;
+  lastTs: number;
+}
+
+/** Alerts of one type within this gap of each other count as one run (one drive's worth of speeding). */
+export const RUN_GAP_MS = 30 * 60 * 1000;
+
+/**
+ * Folds a newest-first list into runs: consecutive alerts of the same type, each within RUN_GAP_MS of
+ * the previous one. A burst of 20 speeding alerts on one drive becomes one row instead of 20.
+ */
+export function groupRuns(alerts: Alert[]): AlertRun[] {
+  const runs: AlertRun[] = [];
+  for (const a of alerts) {
+    const last = runs[runs.length - 1];
+    if (last && last.type === a.type && last.firstTs - a.ts <= RUN_GAP_MS) {
+      last.alerts.push(a);
+      last.firstTs = a.ts;
+    } else {
+      runs.push({ id: a.id, type: a.type, alerts: [a], firstTs: a.ts, lastTs: a.ts });
+    }
+  }
+  return runs;
+}
+
 /** Names of the openings the car reports as open. */
 export function openDoors(doors: DoorStatus): string[] {
   const names: [keyof DoorStatus, string][] = [
@@ -276,7 +307,7 @@ export function alertNotification(a: Alert, ctx: NotifyContext): PlannedAlertNot
   return {
     title: a.title,
     subtitle: trip ? tripSubtitle(trip, ctx.privacy) : undefined,
-    body: a.detail ?? DEFAULT_BODY[a.type] ?? 'Open Pitstop for details.',
+    body: a.detail ?? DEFAULT_BODY[a.type] ?? 'Open Skoda Pitstop for details.',
     url: alertUrl(a),
     urgent: URGENT_TYPES.includes(a.type),
     category: fence ? NOTIFICATION_CATEGORY.fence : trip ? NOTIFICATION_CATEGORY.trip : undefined,

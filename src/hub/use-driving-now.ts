@@ -19,6 +19,8 @@ function reportedGear(t: Telemetry): GearEstimate {
 }
 
 export interface DrivingNowData {
+  /** False while parked: the card then shows the last reading, not "Driving now". */
+  engineOn: boolean;
   speedKmh: number | null;
   rpm: number | null;
   engineLoadPct: number | null;
@@ -49,6 +51,7 @@ export function useDrivingNow(): DrivingNowData | null {
   const fuelPct = fuel?.pct ?? telemetry.fuelPct;
   const odo = telemetry.odometerKm;
   return {
+    engineOn: telemetry.engineOn,
     speedKmh: telemetry.speedKmh,
     rpm: telemetry.rpm,
     engineLoadPct: telemetry.engineLoadPct,

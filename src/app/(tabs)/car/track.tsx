@@ -33,6 +33,8 @@ export default function TrackScreen() {
   const now = useNow(5_000);
   const state = useLive((s) => s.state);
   const liveError = useLive((s) => s.error);
+  // The eSIM push feed isn't wired up yet; say so calmly instead of a red socket error.
+  const feedUnavailable = state === 'closed' && vwClient().isInbuilt;
   const pushes = useLive((s) => s.pushes);
   const fixes = useLive((s) => s.fixes);
   const position = useLive((s) => s.position);
@@ -147,10 +149,12 @@ export default function TrackScreen() {
         <Section header="Live feed">
           <Row
             title="Connection"
-            value={STATE_LABEL[state]}
-            valueColor={state === 'live' ? 'green' : state === 'closed' ? 'red' : 'secondaryLabel'}
+            value={feedUnavailable ? 'Not available' : STATE_LABEL[state]}
+            valueColor={state === 'live' ? 'green' : state === 'closed' && !feedUnavailable ? 'red' : 'secondaryLabel'}
             subtitle={
-              liveError ??
+              feedUnavailable
+                ? 'Second-by-second updates aren’t connected for eSIM cars yet. Data refreshes when you open the app or pull down.'
+                : liveError ??
               (state === 'live'
                 ? pushes === 0
                   ? engineOn
@@ -163,7 +167,7 @@ export default function TrackScreen() {
         </Section>
       ) : null}
 
-      <Section footer="Live while Pitstop is open and the car is reporting; Skoda’s service sends updates every few seconds to a minute. Positions stay on this phone and the trail clears when the engine stops.">
+      <Section footer="Live while Skoda Pitstop is open and the car is reporting; Skoda’s service sends updates every few seconds to a minute. Positions stay on this phone and the trail clears when the engine stops.">
         <SwitchField label="Follow the car" value={follow} onValueChange={setFollow} />
         {car && !privacy ? (
           <Row icon="figure.walk" iconBackground="blue" title="Walking directions to the car" chevron onPress={() => openDirections(car)} />

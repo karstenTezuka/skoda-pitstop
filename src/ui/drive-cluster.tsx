@@ -63,6 +63,8 @@ export interface DrivingNowCardProps {
   coolantC: number | null;
   fuelPct: number | null;
   rangeKm: number | null;
+  /** False while parked; the header then reads "Parked · last reading". Defaults to true. */
+  engineOn?: boolean;
   /** Estimated from speed ÷ rpm; the car doesn't report it. */
   gear: GearEstimate;
   /** Where the red band starts; defaults to 6,000. */
@@ -87,8 +89,10 @@ export function DrivingNowCard(props: DrivingNowCardProps) {
   return (
     <View style={styles.card}>
       <View style={styles.header}>
-        <LiveDot />
-        <Text style={styles.title}>Driving now</Text>
+        {props.engineOn === false ? null : <LiveDot />}
+        <Text style={[styles.title, props.engineOn === false && styles.titleParked]}>
+          {props.engineOn === false ? 'Parked · last reading' : 'Driving now'}
+        </Text>
         <Text style={styles.age}>{age}</Text>
         {onExpand || onCollapse ? (
           <Pressable
@@ -485,6 +489,9 @@ const styles = StyleSheet.create({
     flex: 1,
     color: C.green,
     fontWeight: '600',
+  },
+  titleParked: {
+    color: '#8E8E93',
   },
   age: {
     ...T.footnote,

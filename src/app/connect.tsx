@@ -106,12 +106,12 @@ export default function ConnectScreen() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <View style={styles.intro}>
-        <AppText variant="largeTitle">Pitstop</AppText>
+        <AppText variant="largeTitle">Skoda Pitstop</AppText>
         <AppText variant="title3">{expired ? 'Sign in again' : 'Sign in with MySkoda'}</AppText>
         <AppText variant="subhead" color="secondaryLabel">
           {expired
             ? 'Your Skoda session expired. Sign in again to see your car; your history and logbook are still here.'
-            : 'Use the phone number and one-time code you use for the official MySkoda app. Pitstop reads your own car’s data; nothing is shared, and everything stays on this phone.'}
+            : 'Use the phone number and one-time code you use for the official MySkoda app. Skoda Pitstop reads your own car’s data; nothing is shared, and everything stays on this phone.'}
         </AppText>
       </View>
 

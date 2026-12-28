@@ -2,6 +2,22 @@ import { DRIVING_EVENT_TYPES, type CarEvent, type CarEventType, type Trip, type 
 
 export type TripFilter = 'all' | TripPurpose;
 
+/**
+ * Some eSIM trips come without a start point. A car starts where it last parked, so a missing start is
+ * filled from the previous trip's end (by time). Trips that already have a start are left alone.
+ */
+export function fillMissingStarts(trips: Trip[]): Trip[] {
+  const known = (p: { lat: number; lon: number }) => p.lat !== 0 || p.lon !== 0;
+  const byStart = [...trips].sort((a, b) => a.startTs - b.startTs);
+  const filled = new Map<string, Trip>();
+  let lastEnd: Trip['end'] | null = null;
+  for (const t of byStart) {
+    if (!known(t.start) && lastEnd) filled.set(t.id, { ...t, start: { ...lastEnd } });
+    if (known(t.end)) lastEnd = t.end;
+  }
+  return filled.size === 0 ? trips : trips.map((t) => filled.get(t.id) ?? t);
+}
+
 /** The owner's own tag first, then the tag stored on the car's account, else personal. */
 export function purposeOf(t: Trip, purposes: Record<string, TripPurpose>): TripPurpose {
   return purposes[t.id] ?? t.serverPurpose ?? 'personal';

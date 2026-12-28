@@ -68,22 +68,26 @@ export default function LogbookScreen() {
   }
 
   const { month, monthKm, perKm, year, kmPerL, tripKmPerL, groups } = data;
+  const hasEntries = groups.length > 0;
 
   return (
     <Screen>
       {includesSamples ? <Pill label="Includes demo entries" color="purple" icon="sparkles" /> : null}
 
-      <Card title={formatMonth(now)} icon="indianrupeesign.circle.fill" tint="orange">
-        <Metric value={formatPaise(month.totalPaise)} caption={`Fuel ${formatPaise(month.fuelPaise)} · other ${formatPaise(month.otherPaise)}`} />
-        <View style={styles.row}>
-          <Metric
-            size="small"
-            value={perKm != null ? `₹${(perKm / 100).toFixed(2)}` : '—'}
-            unit="/km"
-            caption={`Logged costs over ${formatKm(monthKm)} km`}
-          />
-        </View>
-      </Card>
+      {/* Cost cards only once something is logged; a wall of ₹0.00 says nothing. */}
+      {hasEntries ? (
+        <Card title={formatMonth(now)} icon="indianrupeesign.circle.fill" tint="orange">
+          <Metric value={formatPaise(month.totalPaise)} caption={`Fuel ${formatPaise(month.fuelPaise)} · other ${formatPaise(month.otherPaise)}`} />
+          <View style={styles.row}>
+            <Metric
+              size="small"
+              value={perKm != null ? `₹${(perKm / 100).toFixed(2)}` : '—'}
+              unit="/km"
+              caption={`Logged costs over ${formatKm(monthKm)} km`}
+            />
+          </View>
+        </Card>
+      ) : null}
 
       <Grid>
         <GridItem>
@@ -95,11 +99,13 @@ export default function LogbookScreen() {
             )}
           </Card>
         </GridItem>
-        <GridItem>
-          <Card title="This year" icon="calendar" tint="blue">
-            <Metric size="small" value={formatPaise(year.totalPaise)} caption="Total running cost" />
-          </Card>
-        </GridItem>
+        {hasEntries ? (
+          <GridItem>
+            <Card title="This year" icon="calendar" tint="blue">
+              <Metric size="small" value={formatPaise(year.totalPaise)} caption="Total running cost" />
+            </Card>
+          </GridItem>
+        ) : null}
       </Grid>
 
       {groups.length === 0 ? (

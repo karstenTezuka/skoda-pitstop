@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 
-import { ROUTINE_TYPES, type Alert } from '@/domain/alerts';
+import { groupRuns, ROUTINE_TYPES, type Alert } from '@/domain/alerts';
 import { formatDayHeading, formatTime } from '@/domain/format';
 import { startOfDay } from '@/domain/trips';
 import { useCar } from '@/hub/car-store';
@@ -33,6 +33,14 @@ export default function AlertsScreen() {
   const privacy = useSettings((s) => s.privacyMode);
   const acknowledged = useSettings((s) => s.acknowledgedAlerts);
   const [filter, setFilter] = useState<Filter>('all');
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const toggle = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   // Opening the feed reads everything in it: clears the bell and the app icon badge.
   useEffect(() => {
@@ -68,26 +76,43 @@ export default function AlertsScreen() {
       ) : (
         days.map(([dayTs, list]) => (
           <Section key={dayTs} header={formatDayHeading(dayTs, now)}>
-            {list.map((a) => {
-              const meta = EVENT_META[a.type];
-              const opens = Boolean(a.tripId || (a.location && !privacy));
-              return (
+            {groupRuns(list).flatMap((run) => {
+              const meta = EVENT_META[run.type];
+              const single = run.alerts.length === 1;
+              const isOpen = expanded.has(run.id);
+              const row = (a: Alert, key: string, extra?: string) => {
+                const opens = Boolean(a.tripId || (a.location && !privacy));
+                return (
+                  <Row
+                    key={key}
+                    icon={meta.icon}
+                    iconBackground={meta.color}
+                    title={extra ?? a.title}
+                    subtitle={[formatTime(a.ts), a.detail, a.id in acknowledged ? 'You said that was you' : null, a.origin === 'pitstop' ? 'by Skoda Pitstop' : null].filter(Boolean).join(' · ')}
+                    chevron={opens}
+                    onPress={opens ? () => open(a) : undefined}
+                  />
+                );
+              };
+              if (single) return [row(run.alerts[0], run.id)];
+              // A burst on one drive: one summary row; tap to show each one.
+              const summary = (
                 <Row
-                  key={a.id}
+                  key={run.id}
                   icon={meta.icon}
                   iconBackground={meta.color}
-                  title={a.title}
-                  subtitle={[formatTime(a.ts), a.detail, a.id in acknowledged ? 'You said that was you' : null, a.origin === 'pitstop' ? 'by Pitstop' : null].filter(Boolean).join(' · ')}
-                  chevron={opens}
-                  onPress={opens ? () => open(a) : undefined}
+                  title={`${run.alerts[0].title} ×${run.alerts.length}`}
+                  subtitle={[`${formatTime(run.firstTs)} – ${formatTime(run.lastTs)}`, run.alerts.find((a) => a.detail)?.detail, isOpen ? 'Tap to hide' : 'Tap to show each'].filter(Boolean).join(' · ')}
+                  onPress={() => toggle(run.id)}
                 />
               );
+              return isOpen ? [summary, ...run.alerts.map((a) => row(a, `${run.id}:${a.id}`))] : [summary];
             })}
           </Section>
         ))
       )}
       <AppText variant="footnote" color="secondaryLabel" align="center">
-        Alerts marked “by Pitstop” are worked out on this phone from trips and readings; the rest come from your car.
+        Alerts marked “by Skoda Pitstop” are worked out on this phone from trips and readings; the rest come from your car.
       </AppText>
     </Screen>
   );

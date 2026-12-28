@@ -4,6 +4,7 @@ import { CloudError, describeCloudError } from '@/cloud/errors';
 import { clearAll, loadProfile, loadStoredEvents, loadStoredTrips, loadTelemetry, saveEvents, saveProfile, saveTelemetry, saveTrips } from '@/db/database';
 import { parkingFromEvents } from '@/cloud/mappers';
 import { applyLabels, withLabel } from '@/domain/places';
+import { fillMissingStarts } from '@/domain/trips';
 import { cloudSource } from '@/sources/cloud';
 import { mockSourceFor } from '@/sources/mock';
 import { FEATURES } from '@/config/features';
@@ -75,7 +76,7 @@ function composeSnapshot(fresh: CarSnapshot, trips: CarSnapshot['trips'], events
   const parking = fresh.parking ?? parkingFromEvents(events);
   return {
     ...fresh,
-    trips: applyLabels(trips, labels).trips,
+    trips: applyLabels(fillMissingStarts(trips), labels).trips,
     events,
     parking: parking ? { ...parking, location: withLabel(parking.location, labels) } : null,
   };
@@ -120,7 +121,7 @@ export const useCar = create<CarStore>()((set, get) => ({
               snapshot: {
                 profile: profile ?? EMPTY_PROFILE,
                 telemetry: telemetry ?? OFFLINE_TELEMETRY,
-                trips: applyLabels(trips, usePlaces.getState().labels).trips,
+                trips: applyLabels(fillMissingStarts(trips), usePlaces.getState().labels).trips,
                 events,
                 parking: parkingFromEvents(events),
                 batteryHistory: [],

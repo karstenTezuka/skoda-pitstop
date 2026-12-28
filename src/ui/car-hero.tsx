@@ -6,6 +6,7 @@ import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { vehicleInfo } from '@/domain/vehicle';
 import type { VehicleProfile } from '@/model/types';
 
+import { CarArt, paintColour } from './car-art';
 import { carPhoto, type CarPhoto } from './car-photos';
 import { AppText } from './text';
 import { spacing, useTheme } from './theme';
@@ -15,9 +16,9 @@ interface CarHeroProps {
 }
 
 /**
- * The owner's car at the top of the Car tab: Volkswagen's photo of the model,
- * loaded from VW's site and cached. No photo for the model (or it fails to load):
- * no picture, just the car's details.
+ * The owner's car at the top of the Car tab: a photo of the model when one is set up,
+ * else a drawn car in the owner's paint colour (src/ui/car-art.tsx), with the car's details
+ * underneath.
  */
 export function CarHero({ profile }: CarHeroProps) {
   const theme = useTheme();
@@ -44,7 +45,11 @@ export function CarHero({ profile }: CarHeroProps) {
           </Svg>
           <CroppedPhoto photo={photo} onError={() => setFailedUri(photo.uri)} />
         </View>
-      ) : null}
+      ) : (
+        <View style={styles.art}>
+          <CarArt body={vehicle.spec.body} colour={paintColour(profile.colour)} width={300} />
+        </View>
+      )}
       {details ? (
         <AppText variant="footnote" color="secondaryLabel" align="center" numberOfLines={1}>
           {details}
@@ -88,6 +93,9 @@ const styles = StyleSheet.create({
   },
   stage: {
     justifyContent: 'flex-end',
+  },
+  art: {
+    alignItems: 'center',
   },
   floor: {
     position: 'absolute',

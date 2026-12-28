@@ -1,6 +1,6 @@
 import type { CarEvent, Telemetry, Trip } from '@/model/types';
 
-import { alertNotification, advanceMarker, ALERT_LOOKBACK_MS, alertEnabled, alertFeed, alertsToNotify, alertUrl, computedAlerts, IDLE_ALERT_S, notificationBatch, unreadCount } from './alerts';
+import { alertNotification, advanceMarker, groupRuns, ALERT_LOOKBACK_MS, alertEnabled, alertFeed, alertsToNotify, alertUrl, computedAlerts, IDLE_ALERT_S, notificationBatch, unreadCount } from './alerts';
 
 function trip(o: Partial<Trip> & { id: string; endTs: number }): Trip {
   return {
@@ -242,5 +242,19 @@ describe('eSIM cabin alerts', () => {
     expect(computedAlerts({ trips: [], telemetry: base, speedLimitKmh: 100 }).some((a) => a.type === 'impact')).toBe(false);
     const flagged = computedAlerts({ trips: [], telemetry: { ...base, cabin: { ...base.cabin!, theft: 'stolen' } }, speedLimitKmh: 100 });
     expect(flagged.find((a) => a.id === 'theft@1000')).toMatchObject({ title: 'Theft alert', type: 'impact' });
+  });
+});
+
+describe('groupRuns', () => {
+  const a = (id: string, ts: number, type: 'speeding' | 'sudden_brake') => ({ id, ts, type, title: type, origin: 'cloud' as const });
+  it('folds same-type alerts close together into one run, newest first', () => {
+    const min = 60_000;
+    const runs = groupRuns([a('1', 100 * min, 'speeding'), a('2', 95 * min, 'speeding'), a('3', 90 * min, 'sudden_brake'), a('4', 20 * min, 'speeding')]);
+    expect(runs.map((r) => [r.type, r.alerts.length])).toEqual([
+      ['speeding', 2],
+      ['sudden_brake', 1],
+      ['speeding', 1],
+    ]);
+    expect(runs[0]).toMatchObject({ firstTs: 95 * min, lastTs: 100 * min });
   });
 });

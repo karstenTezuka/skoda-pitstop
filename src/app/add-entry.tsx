@@ -164,7 +164,7 @@ export default function AddEntryScreen() {
               <Field label="Litres" suffix="L" value={litres} onChangeText={setLitres} keyboardType="decimal-pad" placeholder="0.0" />
               <Field label="Odometer" suffix="km" value={odometer} onChangeText={setOdometer} keyboardType="number-pad" placeholder="0" />
             </Section>
-            <Section footer="Mark a full tank so Pitstop can measure your real km/l between fill-ups.">
+            <Section footer="Mark a full tank so Skoda Pitstop can measure your real km/l between fill-ups.">
               <SwitchField label="Filled to full" value={full} onValueChange={setFull} />
               <Field label="Station" value={station} onChangeText={setStation} placeholder="Optional" keyboardType="default" />
             </Section>
