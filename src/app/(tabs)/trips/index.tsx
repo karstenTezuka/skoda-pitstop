@@ -6,14 +6,14 @@ import { formatDayHeading, formatDuration, formatKm, formatTime } from '@/domain
 import { aggregateKmPerL, tripCostPaise } from '@/domain/fuel';
 import { comparePeriods } from '@/domain/insights';
 import { formatPaise } from '@/domain/money';
-import { groupTripsByDay, purposeOf, routeLabel, startOfDay, summarizeTrips, tripsBetween, type TripFilter } from '@/domain/trips';
+import { groupTripsByDay, purposeOf, routeLabel, startOfDay, startOfMonth, startOfWeek, summarizeTrips, tripsBetween, type TripFilter } from '@/domain/trips';
 import { useCar } from '@/hub/car-store';
 import { useFilteredTrips, useNow } from '@/hub/hooks';
 import { useLog } from '@/hub/log-store';
 import { useSettings } from '@/hub/settings-store';
 import type { Trip } from '@/model/types';
 import { Card } from '@/ui/card';
-import { Chips, Segmented } from '@/ui/form';
+import { Segmented } from '@/ui/form';
 import { Row, Section } from '@/ui/list';
 import { Metric } from '@/ui/metric';
 import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
@@ -28,33 +28,46 @@ const FILTERS: { value: TripFilter; label: string }[] = [
   { value: 'business', label: 'Business' },
 ];
 const DAY_MS = 24 * 60 * 60 * 1000;
-type RangeKey = '7d' | '30d' | 'all' | 'custom';
+type RangeKey = 'week' | 'month' | 'lastMonth' | 'custom';
 const rangeFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+const monthFmt = new Intl.DateTimeFormat('en-IN', { month: 'long' });
 
-/** [from, to) for a range; a custom range without dates falls back to 30 days. */
+function prevMonthStart(now: number): number {
+  const d = new Date(startOfMonth(now));
+  d.setMonth(d.getMonth() - 1);
+  return d.getTime();
+}
+
+/** [from, to) for a range. Calendar periods, so totals match bills and the MySkoda app. */
 function rangeBounds(key: RangeKey, custom: DateRange | null, now: number): [number, number] {
-  if (key === '7d') return [now - 7 * DAY_MS, now + 1];
-  if (key === 'all') return [0, now + 1];
+  if (key === 'week') return [startOfWeek(now), now + 1];
+  if (key === 'lastMonth') return [prevMonthStart(now), startOfMonth(now)];
   if (key === 'custom' && custom) return [custom.from, custom.to];
-  return [now - 30 * DAY_MS, now + 1];
+  return [startOfMonth(now), now + 1];
 }
 
-function rangeLabel(key: RangeKey, custom: DateRange | null): string {
-  if (key === '7d') return 'Last 7 days';
-  if (key === 'all') return 'All time';
+function customLabel(custom: DateRange): string {
+  if (custom.from === 0) return 'All trips';
+  const last = custom.to - DAY_MS;
+  return last === custom.from ? rangeFmt.format(custom.from) : `${rangeFmt.format(custom.from)} – ${rangeFmt.format(last)}`;
+}
+
+function rangeLabel(key: RangeKey, custom: DateRange | null, now: number): string {
+  if (key === 'week') return 'This week';
+  if (key === 'lastMonth') return monthFmt.format(prevMonthStart(now));
+  if (key === 'custom' && custom) return customLabel(custom);
+  return 'This month';
+}
+
+/** Mid-sentence form for captions: "this week", "in November", "from 20 – 26 Dec". */
+function rangePhrase(key: RangeKey, custom: DateRange | null, now: number): string {
+  if (key === 'week') return 'this week';
+  if (key === 'lastMonth') return `in ${monthFmt.format(prevMonthStart(now))}`;
   if (key === 'custom' && custom) {
-    const last = custom.to - DAY_MS;
-    return last === custom.from ? rangeFmt.format(custom.from) : `${rangeFmt.format(custom.from)} – ${rangeFmt.format(last)}`;
+    if (custom.from === 0) return 'so far';
+    return custom.to - custom.from === DAY_MS ? `on ${customLabel(custom)}` : `from ${customLabel(custom)}`;
   }
-  return 'Last 30 days';
-}
-
-/** Mid-sentence form: "in 7 days", "in all time", "on 26 Dec", "from 20 – 26 Dec". */
-function rangePhrase(key: RangeKey, custom: DateRange | null): string {
-  if (key === '7d') return 'in 7 days';
-  if (key === 'all') return 'so far';
-  if (key === 'custom' && custom) return custom.to - custom.from === DAY_MS ? `on ${rangeLabel(key, custom)}` : `from ${rangeLabel(key, custom)}`;
-  return 'in 30 days';
+  return 'this month';
 }
 
 export default function TripsScreen() {
@@ -69,14 +82,15 @@ export default function TripsScreen() {
   const tankL = useSettings((s) => s.tankL);
   const pricePaise = useSettings((s) => s.fuelPricePaise);
   const privacy = useSettings((s) => s.privacyMode);
-  const [range, setRange] = useState<RangeKey>('30d');
+  const [range, setRange] = useState<RangeKey>('month');
   const [custom, setCustom] = useState<DateRange | null>(null);
   const [picking, setPicking] = useState(false);
 
   const data = useMemo(() => {
     if (!trips) return null;
     // Same stretch of last week, matching Insights, so a Wednesday isn't compared with a whole week.
-    const { current: thisWeek, previous: lastWeek } = comparePeriods(trips, now, 'week');
+    // This week / this month: compare with the same stretch of the period before (as on Insights).
+    const compare = range === 'week' || range === 'month' ? comparePeriods(trips, now, range) : null;
     // The chosen range narrows every card and the list.
     const [from, to] = rangeBounds(range, custom, now);
     const recent = tripsBetween(trips, from, to);
@@ -85,7 +99,7 @@ export default function TripsScreen() {
     const longest = recent.reduce<Trip | null>((best, t) => (!best || t.distanceKm > best.distanceKm ? t : best), null);
     const days = groupTripsByDay(recent);
     const tripDays = new Set(trips.map((t) => startOfDay(t.startTs)));
-    return { thisWeek, lastWeek, month, kmPerL, longest, days, tripDays };
+    return { compare, month, kmPerL, longest, days, tripDays };
   }, [trips, now, tankL, range, custom]);
 
   if (!data) {
@@ -102,11 +116,11 @@ export default function TripsScreen() {
     );
   }
 
-  const { thisWeek, lastWeek, month, kmPerL, longest, days, tripDays } = data;
-  const span = rangeLabel(range, custom);
-  const spanShort = rangePhrase(range, custom);
+  const { compare, month, kmPerL, longest, days, tripDays } = data;
+  const span = rangeLabel(range, custom, now);
+  const spanShort = rangePhrase(range, custom, now);
   // From the rounded figures people see (92 vs 88 reads +4, as on Insights), and never "−0 km".
-  const deltaKm = Math.round(thisWeek.distanceKm) - Math.round(lastWeek.distanceKm);
+  const deltaKm = compare ? Math.round(compare.current.distanceKm) - Math.round(compare.previous.distanceKm) : null;
   const costPerKm = kmPerL ? pricePaise / kmPerL : null;
 
   return (
@@ -118,12 +132,12 @@ export default function TripsScreen() {
         onChange={(v) => updateSettings({ tripFilter: v })}
       />
 
-      <Chips<RangeKey>
+      <Segmented<RangeKey>
         options={[
-          { value: '7d', label: 'Last 7 days' },
-          { value: '30d', label: 'Last 30 days' },
-          { value: 'all', label: 'All time' },
-          { value: 'custom', label: custom && range === 'custom' ? rangeLabel('custom', custom) : 'Custom…' },
+          { value: 'week', label: 'This week' },
+          { value: 'month', label: 'This month' },
+          { value: 'lastMonth', label: 'Last month' },
+          { value: 'custom', label: range === 'custom' && custom ? customLabel(custom) : 'Custom' },
         ]}
         value={range}
         onChange={(v) => (v === 'custom' ? setPicking(true) : setRange(v))}
@@ -141,25 +155,24 @@ export default function TripsScreen() {
         }}
       />
 
-      {range === '30d' ? (
-        <Card title="This week" icon="calendar" tint="teal">
-          <View style={styles.statsRow}>
-            <Metric
-              value={formatKm(thisWeek.distanceKm)}
-              unit="km"
-              caption={`${deltaKm >= 0 ? '+' : '−'}${formatKm(Math.abs(deltaKm))} km vs this point last week`}
-            />
-            <Metric size="small" value={formatDuration(thisWeek.drivingS)} caption={`${thisWeek.count} trips`} />
-          </View>
-        </Card>
-      ) : (
-        <Card title={span} icon="calendar" tint="teal">
-          <View style={styles.statsRow}>
-            <Metric value={formatKm(month.distanceKm, 1)} unit="km" caption={`${month.count} ${month.count === 1 ? 'trip' : 'trips'}`} />
-            <Metric size="small" value={formatDuration(month.drivingS + month.idleS)} caption="On the road" />
-          </View>
-        </Card>
-      )}
+      <Card title={span} icon="calendar" tint="teal">
+        <View style={styles.statsRow}>
+          <Metric
+            value={formatKm(month.distanceKm, 1)}
+            unit="km"
+            caption={
+              deltaKm != null
+                ? `${deltaKm >= 0 ? '+' : '−'}${formatKm(Math.abs(deltaKm))} km vs this point last ${range === 'week' ? 'week' : 'month'}`
+                : `${month.count} ${month.count === 1 ? 'trip' : 'trips'}`
+            }
+          />
+          <Metric
+            size="small"
+            value={formatDuration(month.drivingS + month.idleS)}
+            caption={deltaKm != null ? `${month.count} ${month.count === 1 ? 'trip' : 'trips'}` : 'On the road'}
+          />
+        </View>
+      </Card>
 
       <Grid>
         <GridItem>

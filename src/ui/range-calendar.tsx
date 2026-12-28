@@ -166,6 +166,12 @@ export function RangeCalendar({ visible, initial, tripDays, now, onCancel, onApp
         <AppText variant="footnote" color="secondaryLabel" align="center">
           Dots mark days with trips. Tap one day twice for a single day.
         </AppText>
+
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onApply({ from: 0, to: today + DAY_MS })} style={styles.all}>
+          <AppText variant="body" color="blue" align="center">
+            Show all trips
+          </AppText>
+        </Pressable>
       </View>
     </Modal>
   );
@@ -203,6 +209,9 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  all: {
+    paddingVertical: spacing.sm,
   },
   dot: {
     width: 4,
