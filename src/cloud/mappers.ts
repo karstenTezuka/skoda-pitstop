@@ -56,9 +56,15 @@ export function toMs(v: unknown): number | null {
 
 function point(v: unknown): GeoPoint | undefined {
   const o = obj(v);
-  const lat = num(o?.latitude);
-  const lon = num(o?.longitude);
+  // The in-built (eSIM) API wraps lat/lon as single-element arrays, e.g. "latitude": [13.04].
+  const lat = num(unwrap(o?.latitude));
+  const lon = num(unwrap(o?.longitude));
   return lat != null && lon != null && (lat !== 0 || lon !== 0) ? { lat, lon } : undefined;
+}
+
+/** First element of a single-value array, else the value itself. */
+function unwrap(v: unknown): unknown {
+  return Array.isArray(v) ? v[0] : v;
 }
 
 /**

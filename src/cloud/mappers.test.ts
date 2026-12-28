@@ -126,6 +126,26 @@ describe('mapTrips', () => {
     expect(mapTrips({ message: 'No trips available for the given vehicle and date range' })).toEqual([]);
   });
 
+  it('reads eSIM lat/lon that arrive as single-element arrays', () => {
+    const [t] = mapTrips(
+      {
+        trips: [
+          {
+            id: 'g',
+            startTime: 1_798_302_806_862,
+            endTime: 1_798_303_106_556,
+            distance: 2,
+            startLocation: { latitude: [13.0416], longitude: [77.6205] },
+            endLocation: { latitude: [12.9716], longitude: [77.5946] },
+          },
+        ],
+      },
+      true
+    );
+    expect(t.start).toEqual({ lat: 13.0416, lon: 77.6205 });
+    expect(t.end).toEqual({ lat: 12.9716, lon: 77.5946 });
+  });
+
   it('in-built (eSIM) trips use seconds and kilometres, not minutes and metres', () => {
     // A 5-minute, ~1 km trip: eSIM sends distance in km and times in seconds.
     const esim = {
