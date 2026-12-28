@@ -13,12 +13,12 @@ import { useLog } from '@/hub/log-store';
 import { useSettings } from '@/hub/settings-store';
 import type { Trip } from '@/model/types';
 import { Card } from '@/ui/card';
-import { Segmented } from '@/ui/form';
+import { Chips, Segmented } from '@/ui/form';
 import { Row, Section } from '@/ui/list';
 import { Metric } from '@/ui/metric';
 import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
 import { LoadingState, SyncBanner } from '@/ui/status';
-import { DayStrip } from '@/ui/day-strip';
+import { RangeCalendar, type DateRange } from '@/ui/range-calendar';
 import { AppText } from '@/ui/text';
 import { spacing } from '@/ui/theme';
 
@@ -27,9 +27,35 @@ const FILTERS: { value: TripFilter; label: string }[] = [
   { value: 'personal', label: 'Personal' },
   { value: 'business', label: 'Business' },
 ];
-/** Days of history shown in the list; older trips stay in storage. */
-const LIST_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+type RangeKey = '7d' | '30d' | 'all' | 'custom';
+const rangeFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
+
+/** [from, to) for a range; a custom range without dates falls back to 30 days. */
+function rangeBounds(key: RangeKey, custom: DateRange | null, now: number): [number, number] {
+  if (key === '7d') return [now - 7 * DAY_MS, now + 1];
+  if (key === 'all') return [0, now + 1];
+  if (key === 'custom' && custom) return [custom.from, custom.to];
+  return [now - 30 * DAY_MS, now + 1];
+}
+
+function rangeLabel(key: RangeKey, custom: DateRange | null): string {
+  if (key === '7d') return 'Last 7 days';
+  if (key === 'all') return 'All time';
+  if (key === 'custom' && custom) {
+    const last = custom.to - DAY_MS;
+    return last === custom.from ? rangeFmt.format(custom.from) : `${rangeFmt.format(custom.from)} – ${rangeFmt.format(last)}`;
+  }
+  return 'Last 30 days';
+}
+
+/** Mid-sentence form: "in 7 days", "in all time", "on 26 Dec", "from 20 – 26 Dec". */
+function rangePhrase(key: RangeKey, custom: DateRange | null): string {
+  if (key === '7d') return 'in 7 days';
+  if (key === 'all') return 'so far';
+  if (key === 'custom' && custom) return custom.to - custom.from === DAY_MS ? `on ${rangeLabel(key, custom)}` : `from ${rangeLabel(key, custom)}`;
+  return 'in 30 days';
+}
 
 export default function TripsScreen() {
   const now = useNow(60_000);
@@ -43,22 +69,24 @@ export default function TripsScreen() {
   const tankL = useSettings((s) => s.tankL);
   const pricePaise = useSettings((s) => s.fuelPricePaise);
   const privacy = useSettings((s) => s.privacyMode);
-  /** Start of the picked day, or null for the last 30 days. */
-  const [day, setDay] = useState<number | null>(null);
+  const [range, setRange] = useState<RangeKey>('30d');
+  const [custom, setCustom] = useState<DateRange | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const data = useMemo(() => {
     if (!trips) return null;
     // Same stretch of last week, matching Insights, so a Wednesday isn't compared with a whole week.
     const { current: thisWeek, previous: lastWeek } = comparePeriods(trips, now, 'week');
-    const allDays = groupTripsByDay(tripsBetween(trips, now - LIST_DAYS * DAY_MS, now + 1));
-    // A picked day narrows every card and the list to that date; otherwise the last 30 days.
-    const recent = day != null ? tripsBetween(trips, day, day + DAY_MS) : tripsBetween(trips, now - 30 * DAY_MS, now + 1);
+    // The chosen range narrows every card and the list.
+    const [from, to] = rangeBounds(range, custom, now);
+    const recent = tripsBetween(trips, from, to);
     const month = summarizeTrips(recent);
     const kmPerL = aggregateKmPerL(recent, tankL);
     const longest = recent.reduce<Trip | null>((best, t) => (!best || t.distanceKm > best.distanceKm ? t : best), null);
-    const days = day != null ? allDays.filter((d) => d.dayTs === day) : allDays;
-    return { thisWeek, lastWeek, month, kmPerL, longest, days, allDays };
-  }, [trips, now, tankL, day]);
+    const days = groupTripsByDay(recent);
+    const tripDays = new Set(trips.map((t) => startOfDay(t.startTs)));
+    return { thisWeek, lastWeek, month, kmPerL, longest, days, tripDays };
+  }, [trips, now, tankL, range, custom]);
 
   if (!data) {
     return (
@@ -74,11 +102,9 @@ export default function TripsScreen() {
     );
   }
 
-  const { thisWeek, lastWeek, month, kmPerL, longest, days, allDays } = data;
-  const dayLabel = day != null ? formatDayHeading(day, now) : null;
-  const span = dayLabel ?? 'Last 30 days';
-  // "today" / "yesterday" read lower-case mid-sentence; dates read "on Sat, 26 Dec".
-  const spanShort = !dayLabel ? 'in 30 days' : /^(today|yesterday)$/i.test(dayLabel) ? dayLabel.toLowerCase() : `on ${dayLabel}`;
+  const { thisWeek, lastWeek, month, kmPerL, longest, days, tripDays } = data;
+  const span = rangeLabel(range, custom);
+  const spanShort = rangePhrase(range, custom);
   // From the rounded figures people see (92 vs 88 reads +4, as on Insights), and never "−0 km".
   const deltaKm = Math.round(thisWeek.distanceKm) - Math.round(lastWeek.distanceKm);
   const costPerKm = kmPerL ? pricePaise / kmPerL : null;
@@ -92,9 +118,30 @@ export default function TripsScreen() {
         onChange={(v) => updateSettings({ tripFilter: v })}
       />
 
-      {allDays.length > 0 ? <DayStrip days={allDays} value={day} onChange={setDay} /> : null}
+      <Chips<RangeKey>
+        options={[
+          { value: '7d', label: 'Last 7 days' },
+          { value: '30d', label: 'Last 30 days' },
+          { value: 'all', label: 'All time' },
+          { value: 'custom', label: custom && range === 'custom' ? rangeLabel('custom', custom) : 'Custom…' },
+        ]}
+        value={range}
+        onChange={(v) => (v === 'custom' ? setPicking(true) : setRange(v))}
+      />
+      <RangeCalendar
+        visible={picking}
+        initial={custom}
+        tripDays={tripDays}
+        now={now}
+        onCancel={() => setPicking(false)}
+        onApply={(r) => {
+          setCustom(r);
+          setRange('custom');
+          setPicking(false);
+        }}
+      />
 
-      {day == null ? (
+      {range === '30d' ? (
         <Card title="This week" icon="calendar" tint="teal">
           <View style={styles.statsRow}>
             <Metric
@@ -106,7 +153,7 @@ export default function TripsScreen() {
           </View>
         </Card>
       ) : (
-        <Card title={span} icon="calendar" tint="teal" trailing="Show all" onPress={() => setDay(null)}>
+        <Card title={span} icon="calendar" tint="teal">
           <View style={styles.statsRow}>
             <Metric value={formatKm(month.distanceKm, 1)} unit="km" caption={`${month.count} ${month.count === 1 ? 'trip' : 'trips'}`} />
             <Metric size="small" value={formatDuration(month.drivingS + month.idleS)} caption="On the road" />
@@ -153,7 +200,7 @@ export default function TripsScreen() {
       </Grid>
 
       {longest ? (
-        <Card title={day != null ? 'Longest trip that day' : 'Longest trip, last 30 days'} icon="trophy.fill" tint="yellow" onPress={() => router.push(`/trips/${longest.id}`)}>
+        <Card title={`Longest trip, ${span.toLowerCase()}`} icon="trophy.fill" tint="yellow" onPress={() => router.push(`/trips/${longest.id}`)}>
           <AppText variant="headline">{routeLabel(longest, privacy)}</AppText>
           <AppText variant="subhead" color="secondaryLabel" tabular>
             {formatKm(longest.distanceKm, 1)} km · {formatDuration(longest.drivingS + longest.idleS)} · {formatDayHeading(startOfDay(longest.startTs), now)}
@@ -194,7 +241,7 @@ export default function TripsScreen() {
         ))
       )}
       <AppText variant="footnote" color="secondaryLabel" align="center" style={styles.footer}>
-        {day != null ? `Showing ${dayLabel}. Tap the day again or All to see every trip.` : `Showing the last ${LIST_DAYS} days.`}
+        {`Showing ${span.toLowerCase()}.`}
       </AppText>
     </Screen>
   );
