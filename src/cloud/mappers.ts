@@ -161,7 +161,10 @@ export function mapLiveStatus(body: unknown, receivedAt: number): LiveStatus {
 
 export function mapTrips(body: Json): Trip[] {
   if (!Array.isArray(body.trips)) {
-    if (str(body.message)) throw new CloudError('rejected', String(body.message));
+    const msg = str(body.message);
+    // The eSIM API returns a "no trips / none for this range" message instead of an empty array; that's not an error.
+    if (msg && /no trips|not? (found|available)|no data/i.test(msg)) return [];
+    if (msg) throw new CloudError('rejected', msg);
     throw new CloudError('unexpected', 'Trips response has no "trips" array');
   }
   const out: Trip[] = [];
