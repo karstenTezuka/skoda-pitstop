@@ -35,7 +35,7 @@ export const cloudSource: CarSource = {
     const profile = await client.loadProfile();
     const from = tripWindowStart(now, await latestStoredTripEnd().catch(() => null), lastFullPull);
     // Telemetry and trips are independent; fetch together.
-    const [telemetry, trips, events] = await Promise.all([client.getTelemetry(), client.getTrips(from, now), client.getEvents()]);
+    const [telemetry, trips, events] = await Promise.all([client.getTelemetry(), client.getTrips(from, now), client.getEvents(from, now)]);
     if (from === now - HISTORY_DAYS * DAY_MS) lastFullPull = now;
 
     // Battery history isn't a cloud endpoint; seed from the latest reading.

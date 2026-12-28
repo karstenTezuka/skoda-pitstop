@@ -538,8 +538,14 @@ export class VwClient {
     return mapLiveStatus(body, this.now());
   }
 
-  async getEvents(): Promise<CarEvent[]> {
-    const body = await this.telematicsGet('events', (id) => `/api/v1/car/${id}/events?limit=50`);
+  async getEvents(fromMs?: number, toMs?: number): Promise<CarEvent[]> {
+    const session = await this.getSession();
+    // The in-built (eSIM) events endpoint requires from/to (epoch seconds); Cerence does not.
+    const window =
+      session.teleSource === 'inbuilt' && fromMs != null && toMs != null
+        ? `&from=${Math.floor(fromMs / 1000)}&to=${Math.ceil(toMs / 1000)}`
+        : '';
+    const body = await this.telematicsGet('events', (id) => `/api/v1/car/${id}/events?limit=50${window}`);
     return mapEvents(body);
   }
 
