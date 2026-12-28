@@ -1,6 +1,6 @@
 /** SQLite schema and migrations. Each step runs once; user_version tracks progress. */
 
-export const LATEST_VERSION = 3;
+export const LATEST_VERSION = 4;
 
 /** Ordered DDL; index i upgrades from version i to i+1. */
 export const MIGRATIONS: string[] = [
