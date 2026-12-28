@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { formatDayHeading, formatDuration, formatKm, formatTime } from '@/domain/format';
@@ -18,6 +18,7 @@ import { Row, Section } from '@/ui/list';
 import { Metric } from '@/ui/metric';
 import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
 import { LoadingState, SyncBanner } from '@/ui/status';
+import { DayStrip } from '@/ui/day-strip';
 import { AppText } from '@/ui/text';
 import { spacing } from '@/ui/theme';
 
@@ -28,6 +29,7 @@ const FILTERS: { value: TripFilter; label: string }[] = [
 ];
 /** Days of history shown in the list; older trips stay in storage. */
 const LIST_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export default function TripsScreen() {
   const now = useNow(60_000);
@@ -41,18 +43,22 @@ export default function TripsScreen() {
   const tankL = useSettings((s) => s.tankL);
   const pricePaise = useSettings((s) => s.fuelPricePaise);
   const privacy = useSettings((s) => s.privacyMode);
+  /** Start of the picked day, or null for the last 30 days. */
+  const [day, setDay] = useState<number | null>(null);
 
   const data = useMemo(() => {
     if (!trips) return null;
     // Same stretch of last week, matching Insights, so a Wednesday isn't compared with a whole week.
     const { current: thisWeek, previous: lastWeek } = comparePeriods(trips, now, 'week');
-    const recent = tripsBetween(trips, now - 30 * 24 * 60 * 60 * 1000, now + 1);
+    const allDays = groupTripsByDay(tripsBetween(trips, now - LIST_DAYS * DAY_MS, now + 1));
+    // A picked day narrows every card and the list to that date; otherwise the last 30 days.
+    const recent = day != null ? tripsBetween(trips, day, day + DAY_MS) : tripsBetween(trips, now - 30 * DAY_MS, now + 1);
     const month = summarizeTrips(recent);
     const kmPerL = aggregateKmPerL(recent, tankL);
     const longest = recent.reduce<Trip | null>((best, t) => (!best || t.distanceKm > best.distanceKm ? t : best), null);
-    const days = groupTripsByDay(tripsBetween(trips, now - LIST_DAYS * 24 * 60 * 60 * 1000, now + 1));
-    return { thisWeek, lastWeek, month, kmPerL, longest, days };
-  }, [trips, now, tankL]);
+    const days = day != null ? allDays.filter((d) => d.dayTs === day) : allDays;
+    return { thisWeek, lastWeek, month, kmPerL, longest, days, allDays };
+  }, [trips, now, tankL, day]);
 
   if (!data) {
     return (
@@ -68,7 +74,11 @@ export default function TripsScreen() {
     );
   }
 
-  const { thisWeek, lastWeek, month, kmPerL, longest, days } = data;
+  const { thisWeek, lastWeek, month, kmPerL, longest, days, allDays } = data;
+  const dayLabel = day != null ? formatDayHeading(day, now) : null;
+  const span = dayLabel ?? 'Last 30 days';
+  // "today" / "yesterday" read lower-case mid-sentence; dates read "on Sat, 26 Dec".
+  const spanShort = !dayLabel ? 'in 30 days' : /^(today|yesterday)$/i.test(dayLabel) ? dayLabel.toLowerCase() : `on ${dayLabel}`;
   // From the rounded figures people see (92 vs 88 reads +4, as on Insights), and never "−0 km".
   const deltaKm = Math.round(thisWeek.distanceKm) - Math.round(lastWeek.distanceKm);
   const costPerKm = kmPerL ? pricePaise / kmPerL : null;
@@ -82,25 +92,32 @@ export default function TripsScreen() {
         onChange={(v) => updateSettings({ tripFilter: v })}
       />
 
-      <Card title="This week" icon="calendar" tint="teal">
-        <View style={styles.statsRow}>
-          <Metric
-            value={formatKm(thisWeek.distanceKm)}
-            unit="km"
-            caption={`${deltaKm >= 0 ? '+' : '−'}${formatKm(Math.abs(deltaKm))} km vs this point last week`}
-          />
-          <Metric
-            size="small"
-            value={formatDuration(thisWeek.drivingS)}
-            caption={`${thisWeek.count} trips`}
-          />
-        </View>
-      </Card>
+      {allDays.length > 0 ? <DayStrip days={allDays} value={day} onChange={setDay} /> : null}
+
+      {day == null ? (
+        <Card title="This week" icon="calendar" tint="teal">
+          <View style={styles.statsRow}>
+            <Metric
+              value={formatKm(thisWeek.distanceKm)}
+              unit="km"
+              caption={`${deltaKm >= 0 ? '+' : '−'}${formatKm(Math.abs(deltaKm))} km vs this point last week`}
+            />
+            <Metric size="small" value={formatDuration(thisWeek.drivingS)} caption={`${thisWeek.count} trips`} />
+          </View>
+        </Card>
+      ) : (
+        <Card title={span} icon="calendar" tint="teal" trailing="Show all" onPress={() => setDay(null)}>
+          <View style={styles.statsRow}>
+            <Metric value={formatKm(month.distanceKm, 1)} unit="km" caption={`${month.count} ${month.count === 1 ? 'trip' : 'trips'}`} />
+            <Metric size="small" value={formatDuration(month.drivingS + month.idleS)} caption="On the road" />
+          </View>
+        </Card>
+      )}
 
       <Grid>
         <GridItem>
           <Card title="Economy" icon="leaf.fill" tint="green">
-            <Metric size="small" value={kmPerL ? kmPerL.toFixed(1) : '—'} unit="km/l" caption="Last 30 days" />
+            <Metric size="small" value={kmPerL ? kmPerL.toFixed(1) : '—'} unit="km/l" caption={span} />
           </Card>
         </GridItem>
         <GridItem>
@@ -120,7 +137,7 @@ export default function TripsScreen() {
               size="small"
               value={month.avgScore != null ? String(Math.round(month.avgScore)) : '—'}
               unit="/100"
-              caption={`${month.suddenBrakes + month.suddenAccels + month.speedings + month.sharpTurns} driving events in 30 days`}
+              caption={`${month.suddenBrakes + month.suddenAccels + month.speedings + month.sharpTurns} driving events ${spanShort}`}
             />
           </Card>
         </GridItem>
@@ -136,7 +153,7 @@ export default function TripsScreen() {
       </Grid>
 
       {longest ? (
-        <Card title="Longest trip, last 30 days" icon="trophy.fill" tint="yellow" onPress={() => router.push(`/trips/${longest.id}`)}>
+        <Card title={day != null ? 'Longest trip that day' : 'Longest trip, last 30 days'} icon="trophy.fill" tint="yellow" onPress={() => router.push(`/trips/${longest.id}`)}>
           <AppText variant="headline">{routeLabel(longest, privacy)}</AppText>
           <AppText variant="subhead" color="secondaryLabel" tabular>
             {formatKm(longest.distanceKm, 1)} km · {formatDuration(longest.drivingS + longest.idleS)} · {formatDayHeading(startOfDay(longest.startTs), now)}
@@ -146,7 +163,7 @@ export default function TripsScreen() {
 
       {days.length === 0 ? (
         <EmptyState
-          title={filter === 'all' ? 'No trips in 30 days' : `No ${filter} trips in 30 days`}
+          title={filter === 'all' ? `No trips ${spanShort}` : `No ${filter} trips ${spanShort}`}
           message={filter === 'business' ? 'Open a trip and mark it as Business.' : 'Drive somewhere and pull to refresh.'}
         />
       ) : (
@@ -177,7 +194,7 @@ export default function TripsScreen() {
         ))
       )}
       <AppText variant="footnote" color="secondaryLabel" align="center" style={styles.footer}>
-        Showing the last {LIST_DAYS} days.
+        {day != null ? `Showing ${dayLabel}. Tap the day again or All to see every trip.` : `Showing the last ${LIST_DAYS} days.`}
       </AppText>
     </Screen>
   );
