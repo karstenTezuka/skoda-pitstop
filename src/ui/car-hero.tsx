@@ -6,7 +6,7 @@ import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 import { vehicleInfo } from '@/domain/vehicle';
 import type { VehicleProfile } from '@/model/types';
 
-import { CarArt, paintColour } from './car-art';
+import { CarArt } from './car-art';
 import { carPhoto, type CarPhoto } from './car-photos';
 import { AppText } from './text';
 import { spacing, useTheme } from './theme';
@@ -47,7 +47,7 @@ export function CarHero({ profile }: CarHeroProps) {
         </View>
       ) : (
         <View style={styles.art}>
-          <CarArt body={vehicle.spec.body} colour={paintColour(profile.colour)} width={300} />
+          <CarArt model={vehicle.spec.key} body={vehicle.spec.body} colourName={profile.colour} width={300} />
         </View>
       )}
       {details ? (
