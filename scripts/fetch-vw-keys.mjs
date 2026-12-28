@@ -2,7 +2,7 @@
 /**
  * Fetches the two DES keys the VW India backend expects from the OpenVW project
  * (MIT, github.com/biswatma/openvw) and writes them to .env.local, which git ignores.
- * Never prints the key values. See docs/adr/0002.
+ * Never prints the key values.
  *
  * Usage: node scripts/fetch-vw-keys.mjs
  */

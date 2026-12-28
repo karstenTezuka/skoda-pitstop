@@ -1,6 +1,6 @@
 /**
  * VW India Connect Plus client for the signed-in owner's own account. Ties together
- * the tested http/mappers/session modules (docs/adr/0002).
+ * the tested http/mappers/session modules.
  *
  * Rules (ADR 0002): no automatic OTP-login retries; retry a data read at most
  * once after refreshing an expired token; surface rate limits to the caller.

@@ -41,7 +41,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: false,
-    // Pitstop never reads the phone's location (docs/adr/0006) or shared storage (exports go through the share
+    // Pitstop never reads the phone's location or shared storage (exports go through the share
     // sheet), and never draws over other apps; keep libraries and the template from adding these.
     blockedPermissions: [
       'android.permission.ACCESS_COARSE_LOCATION',

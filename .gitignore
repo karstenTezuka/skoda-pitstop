@@ -46,7 +46,6 @@ example
 fixtures/raw/
 
 # Personal agent notes
-CLAUDE.local.md
 
 # downloaded app builds
 builds/

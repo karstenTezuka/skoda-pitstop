@@ -1,5 +1,5 @@
 /**
- * Skoda / VW India (SAVWIPL) Connect endpoints and client identity. See docs/adr/0002.
+ * Skoda / VW India (SAVWIPL) Connect endpoints and client identity.
  * Skoda and Volkswagen India share one backend; only the brand code differs (Skoda "C", VW "VW"),
  * as found in CarPulse (github.com/CaptainT33mo/skoda-vw-app, MIT).
  */

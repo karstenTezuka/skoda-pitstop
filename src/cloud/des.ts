@@ -1,6 +1,6 @@
 /**
  * Single DES, ECB mode, PKCS#7 padding, upper-case hex — the wire format the
- * VW India backend uses (see docs/adr/0002). DES is obsolete and only used here
+ * VW India backend uses. DES is obsolete and only used here
  * for compatibility; it protects nothing.
  *
  * Bit-array implementation: slow in theory, irrelevant at a few hundred bytes per request.
