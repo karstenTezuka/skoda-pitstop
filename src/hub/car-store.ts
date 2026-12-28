@@ -70,7 +70,9 @@ function activeSource(linked: boolean): CarSource | null {
 /** Live telemetry/profile from the sync, trips/events from storage (the merged truth). */
 function composeSnapshot(fresh: CarSnapshot, trips: CarSnapshot['trips'], events: CarSnapshot['events']): CarSnapshot {
   const labels = usePlaces.getState().labels;
-  const parking = parkingFromEvents(events) ?? fresh.parking;
+  // The source already chose the freshest parking (live position vs newest engine-off event); keep it,
+  // and only fall back to events here if it somehow has none.
+  const parking = fresh.parking ?? parkingFromEvents(events);
   return {
     ...fresh,
     trips: applyLabels(trips, labels).trips,

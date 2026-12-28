@@ -34,20 +34,30 @@ export const cloudSource: CarSource = {
     const client = vwClient();
     const profile = await client.loadProfile();
     const from = tripWindowStart(now, await latestStoredTripEnd().catch(() => null), lastFullPull);
-    // Telemetry and trips are independent; fetch together.
-    const [telemetry, trips, events] = await Promise.all([client.getTelemetry(), client.getTrips(from, now), client.getEvents(from, now)]);
+    // Telemetry (with its live position) and trips are independent; fetch together.
+    const [live, trips, events] = await Promise.all([client.getLiveStatus(), client.getTrips(from, now), client.getEvents(from, now)]);
+    const telemetry = live.telemetry ?? (await client.getTelemetry());
     if (from === now - HISTORY_DAYS * DAY_MS) lastFullPull = now;
 
     // Battery history isn't a cloud endpoint; seed from the latest reading.
     const batteryHistory: SeriesPoint[] =
       telemetry.batteryV != null ? [{ ts: telemetry.ts, value: telemetry.batteryV }] : [];
 
+    // Parking: the newest engine-off event, OR the current telemetry position when the car is off and that
+    // position is newer (the eSIM events feed lags behind live telemetry, so the event spot can be stale).
+    const eventParking = parkingFromEvents(events);
+    const livePos = telemetry.engineOn === false ? live.position : null;
+    const parking =
+      livePos && (!eventParking || livePos.ts > eventParking.since)
+        ? { location: { lat: livePos.lat, lon: livePos.lon }, since: livePos.ts, source: 'cloud' as const }
+        : eventParking;
+
     return {
       profile: { ...profile, connectedSince: profile.connectedSince ?? client.connectedSince },
       telemetry,
       trips,
       events,
-      parking: parkingFromEvents(events),
+      parking,
       batteryHistory,
     } satisfies CarSnapshot;
   },
