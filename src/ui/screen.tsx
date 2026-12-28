@@ -9,6 +9,8 @@ export interface ScreenProps {
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** Indices of children that stick to the top while scrolling. */
+  stickyHeaderIndices?: number[];
 }
 
 /** How long a pull may wait for `refreshing` to turn on before the spinner gives up. */
@@ -22,7 +24,7 @@ const PULL_GRACE_MS = 400;
  * also set `refreshing`, and starting iOS's refresh control programmatically
  * under a transparent large-title header can leave the spinner stuck.
  */
-export function Screen({ children, refreshing = false, onRefresh }: ScreenProps) {
+export function Screen({ children, refreshing = false, onRefresh, stickyHeaderIndices }: ScreenProps) {
   const theme = useTheme();
   const [pulled, setPulled] = useState(false);
 
@@ -37,6 +39,7 @@ export function Screen({ children, refreshing = false, onRefresh }: ScreenProps)
     <ScrollView
       style={{ backgroundColor: theme.background }}
       contentInsetAdjustmentBehavior="automatic"
+      stickyHeaderIndices={stickyHeaderIndices}
       contentContainerStyle={styles.content}
       refreshControl={
         onRefresh ? (

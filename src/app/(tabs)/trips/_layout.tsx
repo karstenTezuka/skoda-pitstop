@@ -13,7 +13,7 @@ export default function TripsStackLayout() {
       <Stack.Screen
         name="index"
         options={{
-          title: 'Trips',
+          title: 'Journal',
           headerRight: () => (
             <View style={styles.buttons}>
               <AlertsButton />
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     borderRadius: 8,
     overflow: 'hidden',
-    color: '#FFFFFF',
+    color: '#FFFFFF', // on the red count dot
     textAlign: 'center',
     lineHeight: 16,
   },

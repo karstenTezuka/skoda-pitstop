@@ -30,7 +30,7 @@ export function RangePills<T extends string>({
     <View style={styles.grid} accessibilityRole="tablist">
       {options.map((o) => {
         const selected = o.value === value;
-        const tint = selected ? '#FFFFFF' : theme.label;
+        const tint = selected ? theme.onAccent : theme.label;
         return (
           <Pressable
             key={o.value}

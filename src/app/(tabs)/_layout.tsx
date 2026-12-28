@@ -8,7 +8,7 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Icon sf={{ default: 'car', selected: 'car.fill' }} md="directions_car" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="trips">
-        <NativeTabs.Trigger.Label>Trips</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="point.topleft.down.to.point.bottomright.curvepath" md="route" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="logbook">

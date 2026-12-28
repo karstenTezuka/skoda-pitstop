@@ -153,10 +153,10 @@ export function RangeCalendar({ visible, initial, tripDays, now, onCancel, onApp
                   <AppText
                     variant="subhead"
                     weight={day === today ? '700' : '400'}
-                    style={{ color: isEdge ? '#FFFFFF' : future ? theme.tertiaryLabel : theme.label }}>
+                    style={{ color: isEdge ? theme.onAccent : future ? theme.tertiaryLabel : theme.label }}>
                     {new Date(day).getDate()}
                   </AppText>
-                  {tripDays.has(day) ? <View style={[styles.dot, { backgroundColor: isEdge ? '#FFFFFF' : theme.blue }]} /> : null}
+                  {tripDays.has(day) ? <View style={[styles.dot, { backgroundColor: isEdge ? theme.onAccent : theme.blue }]} /> : null}
                 </Pressable>
               );
             })}

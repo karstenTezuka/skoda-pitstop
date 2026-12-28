@@ -4,7 +4,7 @@ import { Children, Fragment, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from './text';
-import { radius, spacing, useTheme, type ColorName } from './theme';
+import { radius, softOf, spacing, useTheme, type ColorName } from './theme';
 
 /** iOS inset-grouped section: optional header + footer around rounded rows. */
 export function Section({ header, footer, children }: { header?: string; footer?: string; children: ReactNode }) {
@@ -67,8 +67,8 @@ export function Row({
     <>
       {icon ? (
         iconBackground ? (
-          <View style={[styles.iconTile, { backgroundColor: theme[iconBackground] }]}>
-            <Icon name={icon} size={17} tintColor="#FFFFFF" weight="medium" />
+          <View style={[styles.iconTile, { backgroundColor: softOf(theme, iconBackground) }]}>
+            <Icon name={icon} size={17} tintColor={theme[iconBackground]} weight="medium" />
           </View>
         ) : (
           <Icon name={icon} size={20} tintColor={theme.blue} />

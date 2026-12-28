@@ -66,7 +66,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
               onChange(o.value);
             }}
             style={[styles.segment, selected && { backgroundColor: theme.blue }]}>
-            <AppText variant="subhead" weight={selected ? '700' : '500'} align="center" style={{ color: selected ? '#FFFFFF' : theme.secondaryLabel }}>
+            <AppText variant="subhead" weight={selected ? '700' : '500'} align="center" style={{ color: selected ? theme.onAccent : theme.secondaryLabel }}>
               {o.label}
             </AppText>
           </Pressable>
@@ -99,7 +99,7 @@ export function Chips<T extends string>({ options, value, onChange }: ChipsProps
               onChange(o.value);
             }}
             style={[styles.chip, { backgroundColor: selected ? theme.blue : theme.card }]}>
-            <AppText variant="subhead" weight="500" style={{ color: selected ? '#FFFFFF' : theme.label }}>
+            <AppText variant="subhead" weight="500" style={{ color: selected ? theme.onAccent : theme.label }}>
               {o.label}
             </AppText>
           </Pressable>

@@ -106,7 +106,7 @@ export default function ConnectScreen() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <View style={styles.intro}>
-        <AppText variant="largeTitle">Skoda Pitstop</AppText>
+        <AppText variant="largeTitle">Skoda Pitstop C</AppText>
         <AppText variant="title3">{expired ? 'Sign in again' : 'Sign in with MySkoda'}</AppText>
         <AppText variant="subhead" color="secondaryLabel">
           {expired
@@ -120,7 +120,7 @@ export default function ConnectScreen() {
           footer={
             __DEV__
               ? 'Run `node scripts/fetch-vw-keys.mjs` in the project, then restart the dev server.'
-              : 'This build was made without its Skoda access keys. Install the latest version of Pitstop.'
+              : 'This build was made without its Skoda access keys. Install the latest version of Skoda Pitstop.'
           }>
           <View style={styles.rowPad}>
             <AppText variant="body" color="orange">
@@ -165,9 +165,9 @@ export default function ConnectScreen() {
           onPress={submit}
           style={({ pressed }) => [styles.button, { backgroundColor: theme.blue, opacity: canSubmit ? (pressed ? 0.8 : 1) : 0.4 }]}>
           {busy ? (
-            <ActivityIndicator color="#FFFFFF" />
+            <ActivityIndicator color={theme.onAccent} />
           ) : (
-            <AppText variant="headline" style={styles.buttonLabel}>
+            <AppText variant="headline" style={{ color: theme.onAccent }}>
               {step === 'phone' ? 'Send code' : step === 'code' ? 'Verify & connect' : 'Connect car'}
             </AppText>
           )}
@@ -235,9 +235,6 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  buttonLabel: {
-    color: '#FFFFFF',
   },
   demo: {
     paddingVertical: spacing.md,

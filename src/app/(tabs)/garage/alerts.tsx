@@ -13,7 +13,7 @@ import { Screen } from '@/ui/screen';
 const GROUPS: { header: string; footer?: string; types: CarEventType[] }[] = [
   {
     header: 'Security',
-    footer: 'Towing, impact, device removed and route deviation come from the telematics device in your car. Geofence and time fence alerts are checked by Pitstop (Garage › Geofences & time alerts).',
+    footer: 'Towing, impact, device removed and route deviation come from the telematics device in your car. Geofence and time fence alerts are checked by Skoda Pitstop (Garage › Geofences & time alerts).',
     types: ['tow', 'impact', 'dongle_removed', 'geofence', 'timefence', 'route_deviation'],
   },
   { header: 'Car health', types: ['low_fuel', 'low_battery', 'maintenance', 'insurance'] },

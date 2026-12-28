@@ -170,7 +170,7 @@ export default function FenceScreen() {
                       accessibilityState={{ checked: on }}
                       onPress={() => toggleDay(d)}
                       style={[styles.day, { backgroundColor: on ? theme.indigo : theme.card }]}>
-                      <AppText variant="subhead" weight="600" style={{ color: on ? '#FFFFFF' : theme.label }}>
+                      <AppText variant="subhead" weight="600" style={{ color: on ? theme.onAccent : theme.label }}>
                         {letter}
                       </AppText>
                     </Pressable>

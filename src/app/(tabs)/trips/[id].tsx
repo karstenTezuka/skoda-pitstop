@@ -1,11 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { formatDate, formatDuration, formatKm, formatTime } from '@/domain/format';
 import { tripCostPaise, tripFuelL, tripKmPerL } from '@/domain/fuel';
 import { formatPaise } from '@/domain/money';
 import { vwClient } from '@/cloud/provider';
 import { lengthMismatch } from '@/domain/route';
+import { tripNarrative } from '@/domain/journal';
 import { purposeOf, routeLabel, tripEvents } from '@/domain/trips';
 import { useCar } from '@/hub/car-store';
 import { useLog } from '@/hub/log-store';
@@ -13,7 +14,8 @@ import { useTripRoute } from '@/hub/use-trip-route';
 import { useSettings } from '@/hub/settings-store';
 import type { CarEventType, Trip, TripPurpose } from '@/model/types';
 import { Card } from '@/ui/card';
-import { Segmented } from '@/ui/form';
+import { Icon } from '@/ui/icon';
+import { pick } from '@/ui/journal';
 import { RingGauge } from '@/ui/charts';
 import { Row, Section } from '@/ui/list';
 import { openRoute } from '@/ui/maps';
@@ -22,7 +24,7 @@ import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
 import { AppText } from '@/ui/text';
 import { EVENT_META } from '@/ui/event-meta';
 import { TripMap } from '@/ui/trip-map';
-import { spacing, useTheme } from '@/ui/theme';
+import { radius, SERIF, softOf, spacing, useTheme } from '@/ui/theme';
 
 const DRIVING_ROWS: [CarEventType, (t: Trip) => number | null][] = [
   ['speeding', (t) => t.speedings],
@@ -66,42 +68,41 @@ export default function TripDetailScreen() {
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: routeLabel(trip, privacy) }} />
+      <Stack.Screen options={{ title: 'Trip' }} />
 
-      <Card>
-        <AppText variant="title2">{routeLabel(trip, privacy)}</AppText>
-        <AppText variant="subhead" color="secondaryLabel" tabular>
-          {formatDate(trip.startTs)} · {formatTime(trip.startTs)} – {formatTime(trip.endTs)}
-        </AppText>
-        <View style={styles.heroRow}>
-          <Metric value={formatKm(trip.distanceKm, 1)} unit="km" caption={formatDuration(totalS)} />
-          <RingGauge progress={(score ?? 0) / 100} color={scoreColor} size={84} strokeWidth={9}>
-            <AppText variant="headline" tabular>
-              {score ?? '—'}
-            </AppText>
-            <AppText variant="caption2" color="secondaryLabel">
-              score
-            </AppText>
-          </RingGauge>
+      <View style={styles.header}>
+        <View style={styles.flex}>
+          <AppText variant="title2" numberOfLines={2} style={{ fontFamily: SERIF }}>
+            {routeLabel(trip, privacy)}
+          </AppText>
+          <AppText variant="subhead" color="secondaryLabel" tabular>
+            {formatDate(trip.startTs)} · {formatTime(trip.startTs)} – {formatTime(trip.endTs)}
+          </AppText>
         </View>
-      </Card>
-
-      <Section footer="Business trips can be filtered on the Trips list, for reimbursement.">
-        <View style={styles.purpose}>
-          <Segmented<TripPurpose>
-            options={[
-              { value: 'personal', label: 'Personal' },
-              { value: 'business', label: 'Business' },
-            ]}
-            value={purposeOf(trip, purposes)}
-            onChange={(v) => {
-              setTripPurpose(trip.id, v);
-              // Mirror the tag to the car's account so the MySkoda app shows the same; the local tag stands if this fails.
-              if (trip.source === 'cloud') vwClient().setTripTag(trip.id, v).catch(() => {});
-            }}
-          />
-        </View>
-      </Section>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Trip purpose: ${purposeOf(trip, purposes)}. Change.`}
+          onPress={() =>
+            pick<TripPurpose>(
+              'Trip purpose',
+              [
+                { value: 'personal', label: 'Personal' },
+                { value: 'business', label: 'Business' },
+              ],
+              (v) => {
+                setTripPurpose(trip.id, v);
+                // Mirror the tag to the car's account so the MySkoda app shows the same; the local tag stands if this fails.
+                if (trip.source === 'cloud') vwClient().setTripTag(trip.id, v).catch(() => {});
+              }
+            )
+          }
+          style={[styles.purposeChip, { backgroundColor: softOf(theme, 'blue') }]}>
+          <AppText variant="subhead" weight="600" color="blue">
+            {purposeOf(trip, purposes) === 'business' ? 'Business' : 'Personal'}
+          </AppText>
+          <Icon name="chevron.down" size={10} tintColor={theme.blue} weight="bold" />
+        </Pressable>
+      </View>
 
       {!privacy ? (
         <View style={styles.mapBlock}>
@@ -126,6 +127,23 @@ export default function TripDetailScreen() {
           </AppText>
         </View>
       ) : null}
+
+      <View style={[styles.story, { backgroundColor: theme.card }]}>
+        <AppText variant="title3" style={{ fontFamily: SERIF, lineHeight: 28 }}>
+          {tripNarrative(trip, formatDuration(totalS))}
+        </AppText>
+        <View style={styles.heroRow}>
+          <Metric value={formatKm(trip.distanceKm, 1)} unit="km" caption={formatDuration(totalS)} />
+          <RingGauge progress={(score ?? 0) / 100} color={scoreColor} size={84} strokeWidth={9}>
+            <AppText variant="headline" tabular>
+              {score ?? '—'}
+            </AppText>
+            <AppText variant="caption2" color="secondaryLabel">
+              score
+            </AppText>
+          </RingGauge>
+        </View>
+      </View>
 
       <Grid>
         <GridItem>
@@ -200,6 +218,26 @@ export default function TripDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.md,
+  },
+  purposeChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: radius.pill,
+  },
+  story: {
+    borderRadius: radius.card,
+    borderCurve: 'continuous',
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
   mapBlock: {
     gap: spacing.sm,
   },
