@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { AppText } from './text';
@@ -69,19 +69,27 @@ export interface BarChartProps {
   data: { label: string; value: number; highlight?: boolean }[];
   color: string;
   height?: number;
+  /** Makes each bar a tap target. */
+  onSelect?: (index: number) => void;
   /** When given, each bar shows its value above it, and screen readers hear them all. */
   formatValue?: (value: number) => string;
 }
 
 /** Simple vertical bars with labels underneath (e.g. km per day). */
-export function BarChart({ data, color, height = 72, formatValue }: BarChartProps) {
+export function BarChart({ data, color, height = 72, formatValue, onSelect }: BarChartProps) {
   const theme = useTheme();
   const max = Math.max(1, ...data.map((d) => d.value));
   const label = formatValue ? data.map((d) => `${d.label} ${formatValue(d.value)}`).join(', ') : undefined;
   return (
     <View style={styles.bars} accessible={!!label} accessibilityRole="image" accessibilityLabel={label}>
       {data.map((d, i) => (
-        <View key={i} style={styles.barCol}>
+        <Pressable
+          key={i}
+          disabled={!onSelect}
+          accessibilityRole={onSelect ? 'button' : undefined}
+          accessibilityLabel={onSelect ? `${d.label}${formatValue ? ` ${formatValue(d.value)}` : ''}` : undefined}
+          onPress={() => onSelect?.(i)}
+          style={styles.barCol}>
           {formatValue ? (
             <AppText variant="caption2" color={d.highlight ? 'label' : 'secondaryLabel'} align="center" numberOfLines={1}>
               {formatValue(d.value)}
@@ -101,7 +109,7 @@ export function BarChart({ data, color, height = 72, formatValue }: BarChartProp
           <AppText variant="caption2" color={d.highlight ? 'label' : 'secondaryLabel'} align="center">
             {d.label}
           </AppText>
-        </View>
+        </Pressable>
       ))}
     </View>
   );

@@ -12,6 +12,8 @@ import { useFilteredTrips, useNow, useParkingHistory } from '@/hub/hooks';
 import { useSettings } from '@/hub/settings-store';
 import { useAlerts } from '@/hub/use-alerts';
 import type { Trip } from '@/model/types';
+import { BarChart } from '@/ui/charts';
+import { Segmented } from '@/ui/form';
 import { Icon } from '@/ui/icon';
 import { ChipBar, DayHeader, pick, StoryCard } from '@/ui/journal';
 import { JournalEntry } from '@/ui/journal-entry';
@@ -27,13 +29,6 @@ type RangeKey = 'week' | 'month' | 'lastMonth' | 'all' | 'custom';
 const rangeFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 const monthFmt = new Intl.DateTimeFormat('en-IN', { month: 'long' });
 
-const RANGE_OPTIONS: { value: RangeKey; label: string }[] = [
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
-  { value: 'lastMonth', label: 'Last month' },
-  { value: 'all', label: 'All time' },
-  { value: 'custom', label: 'Custom range…' },
-];
 const PURPOSE_OPTIONS: { value: TripFilter; label: string }[] = [
   { value: 'all', label: 'All trips' },
   { value: 'personal', label: 'Personal' },
@@ -126,14 +121,41 @@ export default function JournalScreen() {
   const events = totals.suddenBrakes + totals.suddenAccels + totals.speedings + totals.sharpTurns;
   const showHighlights = (filter === 'all' || filter === 'trips') && longest != null;
 
+  const [rFrom, rTo] = rangeBounds(range, custom, now);
+  const weeks = weeklyBars(trips ?? [], now, rFrom, rTo);
   const emptyTitle = filter === 'all' ? 'Nothing in this period' : `No ${filter} in this period`;
 
   return (
     <Screen
       refreshing={status === 'syncing'}
       onRefresh={refresh}
-      stickyHeaderIndices={[2]}>
+      stickyHeaderIndices={[3]}>
       <SyncBanner />
+
+      <View style={styles.rangeRow}>
+        <View style={styles.flex}>
+          <Segmented<RangeKey>
+            options={[
+              { value: 'week', label: 'Week' },
+              { value: 'month', label: 'Month' },
+              { value: 'lastMonth', label: monthFmt.format(prevMonthStart(now)).slice(0, 3) },
+              { value: 'all', label: 'All' },
+            ]}
+            value={range}
+            onChange={(v) => setRange(v)}
+          />
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={range === 'custom' && custom ? `Custom range, ${customLabel(custom)}` : 'Custom date range'}
+          onPress={() => setPicking(true)}
+          style={[
+            styles.calButton,
+            range === 'custom' ? { backgroundColor: theme.blue } : { backgroundColor: theme.card, borderColor: theme.separator },
+          ]}>
+          <Icon name="calendar" size={18} tintColor={range === 'custom' ? theme.onAccent : theme.blue} />
+        </Pressable>
+      </View>
 
       <View style={[styles.totals, { backgroundColor: theme.card }]}>
         <Pressable
@@ -154,6 +176,16 @@ export default function JournalScreen() {
         </Pressable>
         {open ? (
           <View style={styles.totalsBody}>
+            <BarChart
+              color={theme.blue}
+              height={48}
+              data={weeks.map((w) => ({ label: w.label, value: w.km, highlight: w.inRange }))}
+              formatValue={(v) => String(Math.round(v))}
+              onSelect={(i) => {
+                setCustom({ from: weeks[i].from, to: weeks[i].to });
+                setRange('custom');
+              }}
+            />
             <View style={styles.metrics}>
               <Metric size="small" value={formatDuration(totals.drivingS + totals.idleS)} caption="On the road" />
               <Metric size="small" value={kmPerL ? kmPerL.toFixed(1) : '—'} unit={kmPerL ? 'km/l' : undefined} caption="Economy" />
@@ -184,16 +216,6 @@ export default function JournalScreen() {
           { key: 'trips', label: 'Trips', selected: filter === 'trips', onPress: () => setFilter('trips') },
           { key: 'parking', label: 'Parking', selected: filter === 'parking', onPress: () => setFilter('parking') },
           { key: 'alerts', label: 'Alerts', selected: filter === 'alerts', onPress: () => setFilter('alerts') },
-          {
-            key: 'range',
-            label: span,
-            menu: true,
-            onPress: () =>
-              pick('Show', RANGE_OPTIONS, (v) => {
-                if (v === 'custom') setPicking(true);
-                else setRange(v);
-              }),
-          },
           {
             key: 'purpose',
             label: PURPOSE_OPTIONS.find((o) => o.value === purpose)?.label ?? 'All trips',
@@ -250,6 +272,19 @@ export default function JournalScreen() {
   );
 }
 
+/** Last six calendar weeks (Mon–Sun), oldest first. Tap a bar to show that week. */
+function weeklyBars(trips: Trip[], now: number, rFrom: number, rTo: number) {
+  const thisWeek = startOfWeek(now);
+  return Array.from({ length: 6 }, (_, k) => {
+    const from = new Date(thisWeek);
+    from.setDate(from.getDate() - 7 * (5 - k));
+    const to = new Date(from);
+    to.setDate(to.getDate() + 7);
+    const km = tripsBetween(trips, from.getTime(), to.getTime()).reduce((sum, t) => sum + t.distanceKm, 0);
+    return { label: rangeFmt.format(from.getTime()), km, from: from.getTime(), to: to.getTime(), inRange: from.getTime() < rTo && to.getTime() > rFrom };
+  });
+}
+
 function Link({ label, icon, onPress }: { label: string; icon: 'chart.xyaxis.line' | 'parkingsign' | 'bell'; onPress: () => void }) {
   const theme = useTheme();
   return (
@@ -264,6 +299,17 @@ function Link({ label, icon, onPress }: { label: string; icon: 'chart.xyaxis.lin
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  rangeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  calButton: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.control,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   totals: {
     borderRadius: radius.card,
     borderCurve: 'continuous',
