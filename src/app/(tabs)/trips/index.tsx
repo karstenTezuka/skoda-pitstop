@@ -19,6 +19,7 @@ import { Metric } from '@/ui/metric';
 import { EmptyState, Grid, GridItem, Screen } from '@/ui/screen';
 import { LoadingState, SyncBanner } from '@/ui/status';
 import { RangeCalendar, type DateRange } from '@/ui/range-calendar';
+import { RangePills } from '@/ui/range-pills';
 import { AppText } from '@/ui/text';
 import { spacing } from '@/ui/theme';
 
@@ -28,7 +29,7 @@ const FILTERS: { value: TripFilter; label: string }[] = [
   { value: 'business', label: 'Business' },
 ];
 const DAY_MS = 24 * 60 * 60 * 1000;
-type RangeKey = 'week' | 'month' | 'lastMonth' | 'custom';
+type RangeKey = 'week' | 'month' | 'lastMonth' | 'all' | 'custom';
 const rangeFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 const monthFmt = new Intl.DateTimeFormat('en-IN', { month: 'long' });
 
@@ -42,6 +43,7 @@ function prevMonthStart(now: number): number {
 function rangeBounds(key: RangeKey, custom: DateRange | null, now: number): [number, number] {
   if (key === 'week') return [startOfWeek(now), now + 1];
   if (key === 'lastMonth') return [prevMonthStart(now), startOfMonth(now)];
+  if (key === 'all') return [0, now + 1];
   if (key === 'custom' && custom) return [custom.from, custom.to];
   return [startOfMonth(now), now + 1];
 }
@@ -55,6 +57,7 @@ function customLabel(custom: DateRange): string {
 function rangeLabel(key: RangeKey, custom: DateRange | null, now: number): string {
   if (key === 'week') return 'This week';
   if (key === 'lastMonth') return monthFmt.format(prevMonthStart(now));
+  if (key === 'all') return 'All time';
   if (key === 'custom' && custom) return customLabel(custom);
   return 'This month';
 }
@@ -63,6 +66,7 @@ function rangeLabel(key: RangeKey, custom: DateRange | null, now: number): strin
 function rangePhrase(key: RangeKey, custom: DateRange | null, now: number): string {
   if (key === 'week') return 'this week';
   if (key === 'lastMonth') return `in ${monthFmt.format(prevMonthStart(now))}`;
+  if (key === 'all') return 'so far';
   if (key === 'custom' && custom) {
     if (custom.from === 0) return 'so far';
     return custom.to - custom.from === DAY_MS ? `on ${customLabel(custom)}` : `from ${customLabel(custom)}`;
@@ -132,12 +136,13 @@ export default function TripsScreen() {
         onChange={(v) => updateSettings({ tripFilter: v })}
       />
 
-      <Segmented<RangeKey>
+      <RangePills<RangeKey>
         options={[
           { value: 'week', label: 'This week' },
           { value: 'month', label: 'This month' },
           { value: 'lastMonth', label: 'Last month' },
-          { value: 'custom', label: range === 'custom' && custom ? customLabel(custom) : 'Custom' },
+          { value: 'all', label: 'All time' },
+          { value: 'custom', label: range === 'custom' && custom ? customLabel(custom) : 'Custom', calendar: true },
         ]}
         value={range}
         onChange={(v) => (v === 'custom' ? setPicking(true) : setRange(v))}
