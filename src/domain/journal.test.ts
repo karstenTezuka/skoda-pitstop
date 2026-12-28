@@ -20,20 +20,20 @@ describe('buildJournal', () => {
     filter: 'all' as const,
   };
 
-  it('merges kinds newest first, drops routine alerts and out-of-range items', () => {
+  it('merges trips and parking newest first, leaves alerts out of All, drops out-of-range items', () => {
     const days = buildJournal(input);
     expect(days).toHaveLength(1);
-    expect(days[0].items.map((i) => i.id)).toEqual(['trip:b', 'alert:x', 'park:p1', 'trip:a']);
-    expect(days[0]).toMatchObject({ trips: 2, distanceKm: 61, parkings: 1, alerts: 1 });
+    expect(days[0].items.map((i) => i.id)).toEqual(['trip:b', 'park:p1', 'trip:a']);
+    expect(days[0]).toMatchObject({ trips: 2, distanceKm: 61, parkings: 1, alerts: 0 });
   });
 
   it('filters by kind', () => {
     expect(buildJournal({ ...input, filter: 'parking' })[0].items).toHaveLength(1);
-    expect(buildJournal({ ...input, filter: 'alerts' })[0].items[0].kind).toBe('alert');
+    expect(buildJournal({ ...input, filter: 'alerts' })[0].items.map((i) => i.id)).toEqual(['alert:x']);
   });
 
   it('summarises a day', () => {
-    expect(daySummary(buildJournal(input)[0])).toBe('61 km · 2 trips · 1 alert');
+    expect(daySummary(buildJournal(input)[0])).toBe('61 km · 2 trips');
     expect(daySummary(buildJournal({ ...input, filter: 'parking' })[0])).toBe('1 stop');
   });
 });

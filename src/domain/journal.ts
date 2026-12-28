@@ -28,7 +28,10 @@ export interface JournalDay {
 
 const KIND_OF: Record<Exclude<JournalFilter, 'all'>, JournalKind> = { trips: 'trip', parking: 'parking', alerts: 'alert' };
 
-/** Merge the three sources inside [from, to), newest first, keeping only the kinds the filter allows. */
+/**
+ * Merge the sources inside [from, to), newest first, keeping only the kinds the filter allows.
+ * "All" shows trips and parking; alerts only appear under their own Alerts filter.
+ */
 export function buildJournal(input: {
   trips: Trip[];
   spots: ParkedSpot[];
@@ -39,7 +42,7 @@ export function buildJournal(input: {
 }): JournalDay[] {
   const { trips, spots, alerts, from, to, filter } = input;
   const inRange = (ts: number) => ts >= from && ts < to;
-  const want = (k: JournalKind) => filter === 'all' || KIND_OF[filter] === k;
+  const want = (k: JournalKind) => (filter === 'all' ? k !== 'alert' : KIND_OF[filter] === k);
   const items: JournalItem[] = [];
   if (want('trip')) for (const trip of trips) if (inRange(trip.startTs)) items.push({ kind: 'trip', id: `trip:${trip.id}`, ts: trip.startTs, trip });
   if (want('parking')) for (const spot of spots) if (inRange(spot.since)) items.push({ kind: 'parking', id: `park:${spot.id}`, ts: spot.since, spot });
