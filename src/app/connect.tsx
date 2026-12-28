@@ -106,7 +106,7 @@ export default function ConnectScreen() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets>
       <View style={styles.intro}>
-        <AppText variant="largeTitle">Skoda Pitstop C</AppText>
+        <AppText variant="largeTitle">Skoda Pitstop</AppText>
         <AppText variant="title3">{expired ? 'Sign in again' : 'Sign in with MySkoda'}</AppText>
         <AppText variant="subhead" color="secondaryLabel">
           {expired
