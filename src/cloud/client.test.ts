@@ -106,6 +106,26 @@ describe('VwClient linking', () => {
     await expect(client.confirmCode('000000')).rejects.toThrow('Invalid OTP');
   });
 
+  it('keeps the code that was sent when the first send-code reply is lost', async () => {
+    let tries = 0;
+    const routes = loginRoutes().map((r) =>
+      /registerUser/.test(r.match.source)
+        ? {
+            ...r,
+            handler: () => {
+              tries += 1;
+              if (tries === 1) throw new CloudError('network', 'Fetch request has been canceled');
+              return { body: { isSuccessful: false, message: 'Please try again after one minute recently OTP got generated', loginId: 5, userId: 9 } };
+            },
+          }
+        : r
+    );
+    const { client } = makeClient(routes);
+    await client.requestCode('9876543210');
+    expect(tries).toBe(2);
+    await expect(client.confirmCode('123456')).resolves.toMatchObject({ vin: 'VINX' });
+  });
+
   it('reports when keys are missing', async () => {
     const { client } = makeClient(loginRoutes(), null as never);
     await expect(client.requestCode('9876543210')).rejects.toMatchObject({ kind: 'not_configured' });

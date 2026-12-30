@@ -8,6 +8,8 @@ export interface HttpRequest {
   body?: string;
   /** Bearer token (without the "Bearer " prefix). */
   token?: string;
+  /** Overrides the default request timeout. */
+  timeoutMs?: number;
 }
 
 export interface HttpResponse {
@@ -19,9 +21,9 @@ export interface HttpResponse {
 /** Injected so tests can replay recorded responses without a network. */
 export type Transport = (req: HttpRequest) => Promise<HttpResponse>;
 
-export const fetchTransport: Transport = async ({ method, url, body, token }) => {
+export const fetchTransport: Transport = async ({ method, url, body, token, timeoutMs }) => {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs ?? REQUEST_TIMEOUT_MS);
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'User-Agent': CLIENT.userAgent,

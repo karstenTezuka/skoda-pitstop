@@ -26,6 +26,8 @@ export interface ClientDeps {
 
 /** Short pause before requesting the OTP; the preceding call is rate-limited. */
 const PRE_OTP_PAUSE_MS = 1500;
+/** The send-code call can take a while to answer, even though the SMS has gone out. */
+const SEND_CODE_TIMEOUT_MS = 60_000;
 
 export class VwClient {
   private readonly http: HttpContext;
@@ -120,20 +122,32 @@ export class VwClient {
 
     await this.sleep(PRE_OTP_PAUSE_MS);
 
-    const reg = await requestJson(this.http, 'registerUser', {
-      method: 'POST',
-      url: HOSTS.registration + 'Registration/1.0/registerUser',
-      token,
-      body: JSON.stringify({
-        brand: BRAND,
-        emailID: desEncryptHex('', dataKey),
-        installationID: installationId,
-        mobileNo: desEncryptHex(digits, dataKey),
-        sixDigitOTP: true,
-        type: 'Mobile',
-      }),
-    });
-    if (reg.isSuccessful !== true) {
+    const register = () =>
+      requestJson(this.http, 'registerUser', {
+        method: 'POST',
+        url: HOSTS.registration + 'Registration/1.0/registerUser',
+        token,
+        timeoutMs: SEND_CODE_TIMEOUT_MS,
+        body: JSON.stringify({
+          brand: BRAND,
+          emailID: desEncryptHex('', dataKey),
+          installationID: installationId,
+          mobileNo: desEncryptHex(digits, dataKey),
+          sixDigitOTP: true,
+          type: 'Mobile',
+        }),
+      });
+    let reg: Json;
+    try {
+      reg = await register();
+    } catch (e) {
+      // The SMS often goes out even when the reply is lost (slow server, app sent to the background to read
+      // the SMS). Ask once more: the server then answers "recently OTP got generated" with the same login ids.
+      if (!(e instanceof CloudError && e.kind === 'network')) throw e;
+      reg = await register();
+    }
+    const alreadySent = /recently\s+otp\s+got\s+generated/i.test(strField(reg.message) ?? '');
+    if (reg.isSuccessful !== true && !(alreadySent && numField(reg.loginId) && numField(reg.userId))) {
       throw new CloudError('rejected', strField(reg.message) ?? 'Could not send the code');
     }
     session.loginId = numField(reg.loginId);
