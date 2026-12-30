@@ -231,6 +231,12 @@ describe('profile and tokens', () => {
     expect(() => mapUserInfo({ vehicle: [] })).toThrow(CloudError);
   });
 
+  it('reads the registration from dongle or eSIM fields', () => {
+    expect(mapUserInfo({ vehicle: [{ vinNo: 'V', telematics_RegistrationNumber: 'KA01AB1234' }] }).profile.regNo).toBe('KA01AB1234');
+    expect(mapUserInfo({ vehicle: [{ vinNo: 'V', registrationNo: 'KA02CD5678' }] }).profile.regNo).toBe('KA02CD5678');
+    expect(mapUserInfo({ vehicle: [{ vinNo: 'V' }] }).profile.regNo).toBe('');
+  });
+
   it('reads tokens and car id from either shape', () => {
     expect(teleTokenFrom({ loginInfo: { tokenInfo: { accessToken: 'a' } } }).token).toBe('a');
     expect(teleTokenFrom({ accessToken: 'b' }).token).toBe('b');

@@ -416,7 +416,8 @@ export function mapUserInfo(body: Json): UserInfo {
       engine: str(v.engine) ?? parseEngine(`${model} ${variant}`),
       gearbox: transmission === 'manual' ? 'Manual' : transmission === 'automatic' ? 'Automatic' : transmission === 'dsg' ? 'DSG' : '',
       colour: str(v.color) ?? '',
-      regNo: str(v.telematics_RegistrationNumber) ?? '',
+      // Dongle cars fill telematics_RegistrationNumber; eSIM cars carry it in the plain vehicle fields.
+      regNo: str(v.telematics_RegistrationNumber) ?? str(v.registrationNo) ?? str(v.registrationNumber) ?? str(v.vehicleNO) ?? '',
       vin: vin ?? '',
       connectedSince: null,
       insuranceExpiry: parseLooseDate(v.insuranceExpireDate),
