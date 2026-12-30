@@ -42,6 +42,7 @@ export const ICONS = {
   'checkmark.circle.fill': 'check_circle',
   'checkmark.shield.fill': 'verified_user',
   'chevron.down': 'expand_more',
+  'chevron.left': 'chevron_left',
   'chevron.right': 'chevron_right',
   'chevron.up': 'expand_less',
   'circle': 'radio_button_unchecked',

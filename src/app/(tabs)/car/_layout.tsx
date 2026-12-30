@@ -9,6 +9,7 @@ export default function CarStackLayout() {
   return (
     <Stack screenOptions={{ headerLargeTitleEnabled: true, headerTransparent: true }}>
       <Stack.Screen name="index" options={{ title }} />
+      <Stack.Screen name="fuel" options={{ title: 'Fuel history', headerLargeTitleEnabled: false }} />
       <Stack.Screen name="parking" options={{ title: 'Parking history', headerLargeTitleEnabled: false }} />
       <Stack.Screen name="track" options={{ title: 'Live location', headerLargeTitleEnabled: false }} />
       <Stack.Screen name="warnings" options={{ title: 'Warning lights', headerLargeTitleEnabled: false }} />

@@ -176,7 +176,7 @@ export default function CarScreen() {
       ) : null}
 
       {fuel ? (
-        <Card title="Fuel" icon="fuelpump.fill" tint="orange" trailing={formatAge(fuel.ts, now)}>
+        <Card title="Fuel" icon="fuelpump.fill" tint="orange" trailing={formatAge(fuel.ts, now)} onPress={() => router.push('/car/fuel')} accessibilityLabel="Fuel, open fuel history">
           <View style={styles.fuelRow}>
             <RingGauge progress={fuel.pct / 100} color={fuelColor}>
               <AppText variant="title2" tabular style={{ color: fuelColor }}>
