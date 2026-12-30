@@ -30,6 +30,8 @@ export interface Settings {
   lastServiceTs: number | null;
   /** Which trips the Trips list and Insights show. */
   tripFilter: TripFilter;
+  /** Light or dark look; auto follows the phone. */
+  appearance: Appearance;
   /** Per-type alert notifications; missing types use the defaults in domain/alerts. */
   alertPrefs: Partial<Record<CarEventType, boolean>>;
   /** Speed for Pitstop's own speeding alert. */
@@ -43,6 +45,8 @@ export interface Settings {
   /** Reminders marked done from a notification, by reminderDoneKey. */
   doneReminders: Record<string, true>;
 }
+
+export type Appearance = 'auto' | 'light' | 'dark';
 
 interface SettingsStore extends Settings {
   update(patch: Partial<Settings>): void;
@@ -60,6 +64,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastServiceKm: null,
   lastServiceTs: null,
   tripFilter: 'all',
+  appearance: 'auto',
   alertPrefs: {},
   speedLimitKmh: DEFAULT_SPEED_LIMIT_KMH,
   alertMarker: { baselineTs: null, seen: {} },

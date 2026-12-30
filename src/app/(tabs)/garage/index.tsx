@@ -17,11 +17,11 @@ import { vehicleInfo } from '@/domain/vehicle';
 import { useCar } from '@/hub/car-store';
 import { useLogEntries, useNow, useReminders } from '@/hub/hooks';
 import { useLog } from '@/hub/log-store';
-import { useSettings } from '@/hub/settings-store';
+import { useSettings, type Appearance } from '@/hub/settings-store';
 import type { ReminderKind } from '@/model/types';
 import { DEMO_CAR_LABELS, DEMO_CARS, type DemoCar } from '@/sources/mock';
 import { Card } from '@/ui/card';
-import { Chips } from '@/ui/form';
+import { Chips, Segmented } from '@/ui/form';
 import { Row, Section } from '@/ui/list';
 import { Pill } from '@/ui/pill';
 import { promptText } from '@/ui/prompt';
@@ -190,6 +190,20 @@ export default function GarageScreen() {
         <Row icon="checkmark.circle.fill" title="Mark service done" onPress={markServiceDone} />
       </Section>
 
+      <Section header="Appearance" footer="Auto follows your phone's light or dark setting.">
+        <View style={styles.appearance}>
+          <Segmented<Appearance>
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+            value={settings.appearance}
+            onChange={(v) => settings.update({ appearance: v })}
+          />
+        </View>
+      </Section>
+
       <Section header="Car settings">
         <Row
           title="Tank size"
@@ -309,6 +323,7 @@ function IdBlock({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  appearance: { padding: spacing.md },
   demoCars: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,

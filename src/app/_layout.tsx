@@ -1,7 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, type ErrorBoundaryProps } from 'expo-router';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect } from 'react';
-import { Pressable, Text, useColorScheme, View } from 'react-native';
+import { Appearance, Pressable, Text, useColorScheme, View } from 'react-native';
 
 import { vwClient } from '@/cloud/provider';
 import { FEATURES } from '@/config/features';
@@ -36,6 +36,11 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
+  // Auto follows the phone; Light or Dark (Garage › Appearance) overrides it for the whole app.
+  const appearance = useSettings((s) => s.appearance);
+  useEffect(() => {
+    Appearance.setColorScheme(appearance === 'auto' ? 'unspecified' : appearance);
+  }, [appearance]);
   const colorScheme = useColorScheme();
   useAutoRefresh();
   useReminderNotifications();
