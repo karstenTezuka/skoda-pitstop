@@ -76,7 +76,7 @@ export default function LogbookScreen() {
 
       {/* Cost cards only once something is logged; a wall of ₹0.00 says nothing. */}
       {hasEntries ? (
-        <Card title={formatMonth(now)} icon="indianrupeesign.circle.fill" tint="orange">
+        <Card title={formatMonth(now)} icon="indianrupeesign.circle.fill" tint="orange" onPress={() => router.push('/trend/spend')} accessibilityLabel="Spending, open spending trend">
           <Metric value={formatPaise(month.totalPaise)} caption={`Fuel ${formatPaise(month.fuelPaise)} · other ${formatPaise(month.otherPaise)}`} />
           <View style={styles.row}>
             <Metric
@@ -91,7 +91,7 @@ export default function LogbookScreen() {
 
       <Grid>
         <GridItem>
-          <Card title="Economy" icon="leaf.fill" tint="green">
+          <Card title="Economy" icon="leaf.fill" tint="green" onPress={() => router.push('/trend/kmpl')} accessibilityLabel="Economy, open economy trend">
             {kmPerL != null || tripKmPerL == null ? (
               <Metric size="small" value={kmPerL ? kmPerL.toFixed(1) : '—'} unit="km/l" caption="Tank-to-tank" />
             ) : (

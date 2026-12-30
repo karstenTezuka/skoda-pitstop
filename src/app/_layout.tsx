@@ -94,6 +94,7 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="add-entry" options={{ presentation: 'modal', title: 'New Entry' }} />
           <Stack.Screen name="fence" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="trend/[kind]" options={{ headerBackTitle: 'Back' }} />
           <Stack.Screen name="diagnostics" options={{ presentation: 'modal' }} />
           <Stack.Screen name="cluster" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
         </Stack.Protected>

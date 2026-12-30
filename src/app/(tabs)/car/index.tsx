@@ -236,7 +236,7 @@ export default function CarScreen() {
 
       <Grid>
         <GridItem>
-          <Card title="Odometer" icon="gauge.with.dots.needle.67percent" tint="blue">
+          <Card title="Odometer" icon="gauge.with.dots.needle.67percent" tint="blue" onPress={() => router.push('/trend/km')} accessibilityLabel="Odometer, open distance trend">
             <Metric
               size="small"
               value={telemetry.odometerKm != null ? formatKm(telemetry.odometerKm) : '—'}

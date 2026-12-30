@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
+import { useMemo } from 'react';
 import type { IconName } from '@/ui/icon';
 import { Alert, Pressable, Share, StyleSheet, Switch, View } from 'react-native';
 
@@ -13,6 +14,7 @@ import { tripCostPaise } from '@/domain/fuel';
 import { formatPaise, rupeesToPaise } from '@/domain/money';
 import { reminderDoneKey } from '@/domain/notify';
 import { describeDue, type DueState } from '@/domain/reminders';
+import { kmPerDay } from '@/domain/trends';
 import { vehicleInfo } from '@/domain/vehicle';
 import { useCar } from '@/hub/car-store';
 import { useLogEntries, useNow, useReminders } from '@/hub/hooks';
@@ -61,6 +63,15 @@ export default function GarageScreen() {
   const settings = useSettings();
   const regNo = settings.regNoOverride || profile?.regNo || '';
   const trips = useCar((s) => s.snapshot?.trips);
+  // Recent km a day, to say roughly when a km-based service falls due.
+  const pace = useMemo(() => (trips ? kmPerDay(trips, now) : null), [trips, now]);
+  /** "· around 17 May 2027 at your pace", or a note that the time limit will come first. */
+  function serviceEta(kmLeft: number | null): string {
+    if (!pace || kmLeft == null || kmLeft <= 0) return '';
+    const eta = now + (kmLeft / pace) * 86_400_000;
+    const byTime = (settings.lastServiceTs ?? now) + settings.serviceIntervalMonths * 30.44 * 86_400_000;
+    return eta > byTime ? ` · the ${settings.serviceIntervalMonths}-month limit comes first at your pace` : ` · around ${formatDate(eta)} at your pace`;
+  }
   const purposes = useLog((s) => s.tripPurposes);
   const { fills, expenses } = useLogEntries();
 
@@ -180,7 +191,13 @@ export default function GarageScreen() {
               icon={meta.icon}
               iconBackground={meta.color}
               title={r.reminder.title}
-              subtitle={r.reminder.dueTs ? formatDate(r.reminder.dueTs) : r.reminder.dueKm ? `At ${formatKm(r.reminder.dueKm)} km` : undefined}
+              subtitle={
+                r.reminder.dueTs
+                  ? formatDate(r.reminder.dueTs)
+                  : r.reminder.dueKm
+                    ? `At ${formatKm(r.reminder.dueKm)} km${serviceEta(r.kmLeft)}`
+                    : undefined
+              }
               value={done ? 'Done' : describeDue(r)}
               valueColor={done ? 'green' : STATE_COLOR[r.state]}
             />

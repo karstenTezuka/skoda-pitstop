@@ -187,8 +187,12 @@ export default function JournalScreen() {
               }}
             />
             <View style={styles.metrics}>
-              <Metric size="small" value={formatDuration(totals.drivingS + totals.idleS)} caption="On the road" />
-              <Metric size="small" value={kmPerL ? kmPerL.toFixed(1) : '—'} unit={kmPerL ? 'km/l' : undefined} caption="Economy" />
+              <Tap label="Distance trend" onPress={() => router.push('/trend/km')}>
+                <Metric size="small" value={formatDuration(totals.drivingS + totals.idleS)} caption="On the road" />
+              </Tap>
+              <Tap label="Economy trend" onPress={() => router.push('/trend/kmpl')}>
+                <Metric size="small" value={kmPerL ? kmPerL.toFixed(1) : '—'} unit={kmPerL ? 'km/l' : undefined} caption="Economy" />
+              </Tap>
               <Metric
                 size="small"
                 value={costPerKm ? `~₹${Math.round(costPerKm / 100)}` : '—'}
@@ -197,10 +201,17 @@ export default function JournalScreen() {
                 caption={`At ${formatPaise(pricePaise)}/L`}
               />
             </View>
-            <AppText variant="footnote" color="secondaryLabel" tabular>
-              {totals.avgScore != null ? `Driving score ${Math.round(totals.avgScore)}/100` : 'No driving score yet'} · {events} {events === 1 ? 'event' : 'events'}
-              {totals.drivingS > 0 ? ` · ${Math.round((totals.idleS / (totals.drivingS + totals.idleS)) * 100)}% idling` : ''}
-            </AppText>
+            <View style={styles.trendChips}>
+              <TrendChip
+                label={totals.avgScore != null ? `Score ${Math.round(totals.avgScore)}` : 'Score —'}
+                onPress={() => router.push('/trend/score')}
+              />
+              <TrendChip label={`${events} ${events === 1 ? 'event' : 'events'}`} onPress={() => router.push('/trend/events')} />
+              <TrendChip
+                label={totals.drivingS > 0 ? `${Math.round((totals.idleS / (totals.drivingS + totals.idleS)) * 100)}% idle` : 'Idle —'}
+                onPress={() => router.push('/trend/idle')}
+              />
+            </View>
           </View>
         ) : null}
         <View style={[styles.links, { borderTopColor: theme.separator }]}>
@@ -285,6 +296,30 @@ function weeklyBars(trips: Trip[], now: number, rFrom: number, rTo: number) {
   });
 }
 
+function Tap({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6}>
+      {children}
+    </Pressable>
+  );
+}
+
+function TrendChip({ label, onPress }: { label: string; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, open trend`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.trendChip, { backgroundColor: theme.fillTertiary, opacity: pressed ? 0.6 : 1 }]}>
+      <AppText variant="footnote" weight="600" tabular>
+        {label}
+      </AppText>
+      <Icon name="chart.xyaxis.line" size={12} tintColor={theme.secondaryLabel} weight="semibold" />
+    </Pressable>
+  );
+}
+
 function Link({ label, icon, onPress }: { label: string; icon: 'chart.xyaxis.line' | 'parkingsign' | 'bell'; onPress: () => void }) {
   const theme = useTheme();
   return (
@@ -330,6 +365,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
+  trendChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  trendChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.md, minHeight: 32, borderRadius: radius.pill },
   links: {
     flexDirection: 'row',
     justifyContent: 'space-between',
