@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import type { IconName } from '@/ui/icon';
-import { Alert, Share, StyleSheet, Switch, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, Switch, View } from 'react-native';
 
 import { resetVwClient, vwClient } from '@/cloud/provider';
 import { FEATURES } from '@/config/features';
@@ -59,6 +59,7 @@ export default function GarageScreen() {
   }
   const reminders = useReminders(now);
   const settings = useSettings();
+  const regNo = settings.regNoOverride || profile?.regNo || '';
   const trips = useCar((s) => s.snapshot?.trips);
   const purposes = useLog((s) => s.tripPurposes);
   const { fills, expenses } = useLogEntries();
@@ -140,7 +141,22 @@ export default function GarageScreen() {
             {profile.colour ? <Pill label={profile.colour} color="blue" icon="paintpalette.fill" /> : null}
           </View>
           <View style={styles.idRow}>
-            <IdBlock label="Registration" value={!profile.regNo ? '—' : settings.privacyMode ? maskId(profile.regNo, 2, 2) : profile.regNo} />
+            <IdBlock
+              label="Registration"
+              value={!regNo ? 'Add' : settings.privacyMode ? maskId(regNo, 2, 2) : regNo}
+              tint={!regNo}
+              onPress={() =>
+                promptText({
+                  title: 'Registration number',
+                  message: 'As on your number plate, e.g. KA01AB1234. Leave empty to use the one from your Skoda account.',
+                  defaultValue: settings.regNoOverride ?? '',
+                  onSubmit: (text) => {
+                    const v = text.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                    settings.update({ regNoOverride: v || null });
+                  },
+                })
+              }
+            />
             <IdBlock label="VIN" value={profile.vin ? maskId(profile.vin) : '—'} />
           </View>
           {profile.connectedSince ? (
@@ -309,16 +325,22 @@ export default function GarageScreen() {
   );
 }
 
-function IdBlock({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.flex}>
+function IdBlock({ label, value, tint, onPress }: { label: string; value: string; tint?: boolean; onPress?: () => void }) {
+  const body = (
+    <>
       <AppText variant="caption" color="secondaryLabel">
         {label.toUpperCase()}
       </AppText>
-      <AppText variant="headline" tabular numberOfLines={1}>
+      <AppText variant="headline" tabular numberOfLines={1} color={tint ? 'blue' : 'label'}>
         {value}
       </AppText>
-    </View>
+    </>
+  );
+  if (!onPress) return <View style={styles.flex}>{body}</View>;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${value}`} onPress={onPress} hitSlop={8} style={styles.flex}>
+      {body}
+    </Pressable>
   );
 }
 

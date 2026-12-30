@@ -32,6 +32,8 @@ export interface Settings {
   tripFilter: TripFilter;
   /** Light or dark look; auto follows the phone. */
   appearance: Appearance;
+  /** Registration number typed in by the owner, for when Skoda's account has none. */
+  regNoOverride: string | null;
   /** Per-type alert notifications; missing types use the defaults in domain/alerts. */
   alertPrefs: Partial<Record<CarEventType, boolean>>;
   /** Speed for Pitstop's own speeding alert. */
@@ -65,6 +67,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastServiceTs: null,
   tripFilter: 'all',
   appearance: 'auto',
+  regNoOverride: null,
   alertPrefs: {},
   speedLimitKmh: DEFAULT_SPEED_LIMIT_KMH,
   alertMarker: { baselineTs: null, seen: {} },

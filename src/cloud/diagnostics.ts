@@ -19,6 +19,8 @@ const listeners = new Set<() => void>();
 export function sanitize(value: unknown, key = ''): unknown {
   if (SENSITIVE.test(key)) {
     if (value == null || typeof value === 'boolean') return value;
+    // An empty field is not personal data, and seeing it is what tells a missing value apart.
+    if (typeof value === 'string' && value.trim() === '') return value;
     if (typeof value === 'object') return Array.isArray(value) ? `[${value.length} masked]` : '{masked}';
     return '•••';
   }
